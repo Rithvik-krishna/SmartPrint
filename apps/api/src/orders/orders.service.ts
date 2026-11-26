@@ -134,9 +134,33 @@ export class OrdersService {
     const subtotalRupees = paiseToRupees(subtotalPaise);
     const publicToken = randomBytes(24).toString('base64url');
 
+    const queueCount = await this.prisma.order.count({
+      where: {
+        shopId: shop.id,
+        orderStatus: { in: ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING'] },
+      },
+    });
+
     let createdOrder;
     try {
       createdOrder = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRawUnsafe('SET LOCAL statement_timeout = 300000');
+
+        if (cleanIdempotencyKey) {
+          const existingInTx = await tx.order.findUnique({
+            where: {
+              shopId_idempotencyKey: {
+                shopId: shop.id,
+                idempotencyKey: cleanIdempotencyKey,
+              },
+            },
+            include: ORDER_INCLUDE_FOR_STAFF,
+          });
+          if (existingInTx) {
+            return existingInTx;
+          }
+        }
+
         const updatedShop = await tx.shop.update({
           where: { id: shop.id },
           data: { lastTicketNumber: { increment: 1 } },
@@ -147,13 +171,6 @@ export class OrdersService {
           shop.slug.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || 'SP';
         const shopTag = shop.id.slice(-3).toUpperCase();
         const orderCode = `SP-${prefix}${shopTag}-${String(ticketNumber).padStart(4, '0')}`;
-
-        const queueCount = await tx.order.count({
-          where: {
-            shopId: shop.id,
-            orderStatus: { in: ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING'] },
-          },
-        });
 
         const order = await tx.order.create({
           data: {
@@ -171,7 +188,14 @@ export class OrdersService {
             paymentStatus: 'UNPAID',
             queuePosition: queueCount + 1,
             notes: data.notes,
+            collection: {
+              create: {
+                collectionStatus: 'PENDING',
+                collectionReference: `COL-${orderCode}`,
+              },
+            },
           },
+          include: ORDER_INCLUDE_FOR_STAFF,
         });
 
         for (const { item, calc } of itemCalculations) {
@@ -193,36 +217,11 @@ export class OrdersService {
           });
         }
 
-        await tx.collection.create({
-          data: {
-            orderId: order.id,
-            collectionStatus: 'PENDING',
-            collectionReference: `COL-${orderCode}`,
-          },
-        });
-
-        await tx.activityLog.create({
-          data: {
-            shopId: shop.id,
-            action: 'ORDER_CREATED',
-            entityType: 'Order',
-            entityId: order.id,
-            metadata: {
-              ticketNumber,
-              subtotalPaise,
-              documentCount: itemCalculations.length,
-            },
-          },
-        });
-
-        return tx.order.findUnique({
-          where: { id: order.id },
-          include: ORDER_INCLUDE_FOR_STAFF,
-        });
-      }, { maxWait: 20000, timeout: 20000 });
+        return order;
+      }, { maxWait: 180000, timeout: 180000 });
     } catch (err: unknown) {
       const prismaErr = err as { code?: string };
-      if (prismaErr?.code === 'P2002' && cleanIdempotencyKey) {
+      if ((prismaErr?.code === 'P2002' || prismaErr?.code === 'P2028') && cleanIdempotencyKey) {
         const existing = await this.prisma.order.findUnique({
           where: {
             shopId_idempotencyKey: {
@@ -237,6 +236,22 @@ export class OrdersService {
         }
       }
       throw err;
+    }
+
+    if (createdOrder) {
+      await this.prisma.activityLog.create({
+        data: {
+          shopId: shop.id,
+          action: 'ORDER_CREATED',
+          entityType: 'Order',
+          entityId: createdOrder.id,
+          metadata: {
+            ticketNumber: createdOrder.ticketNumber,
+            subtotalPaise,
+            documentCount: itemCalculations.length,
+          },
+        },
+      });
     }
 
     this.realtime.emitOrderCreated(shop.id, createdOrder);

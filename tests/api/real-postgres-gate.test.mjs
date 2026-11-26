@@ -30,7 +30,7 @@ test('A.2-1: Verifies real PostgreSQL version() and distinct pg_backend_pid() >=
 
     const pidResults = await Promise.all(
       Array.from({ length: 15 }, () =>
-        prisma.$queryRawUnsafe('SELECT pg_backend_pid() AS pid, pg_sleep(0.05)'),
+        prisma.$queryRawUnsafe('SELECT pg_backend_pid() AS pid, pg_sleep(0.05)::text AS slept'),
       ),
     );
     const distinctPids = new Set(pidResults.map((r) => r[0]?.pid));
@@ -111,4 +111,26 @@ test('A.2-2: Proves pre-Milestone-A seeded DB -> prisma migrate deploy preserves
   } finally {
     await prismaAfter.$disconnect();
   }
+});
+
+test('A.2-2b: Fresh empty DB -> prisma migrate deploy -> prisma migrate status clean', async () => {
+  const prisma = new PrismaClient({
+    datasources: { db: { url: POOLED_URL } },
+  });
+  try {
+    await prisma.$executeRawUnsafe('DROP SCHEMA IF EXISTS public CASCADE');
+    await prisma.$executeRawUnsafe('CREATE SCHEMA public');
+  } finally {
+    await prisma.$disconnect();
+  }
+
+  const env = { ...process.env, DATABASE_URL: POOLED_URL };
+  execSync('npx prisma migrate deploy --schema=apps/api/prisma/schema.prisma', {
+    env,
+    stdio: 'inherit',
+  });
+  execSync('npx prisma migrate status --schema=apps/api/prisma/schema.prisma', {
+    env,
+    stdio: 'inherit',
+  });
 });
