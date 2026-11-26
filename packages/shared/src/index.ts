@@ -30,6 +30,11 @@ export const TERMINAL_ORDER_STATUSES: readonly OrderStatus[] = [
   'CANCELLED',
 ] as const;
 
+export const WAIT_TIME_THRESHOLDS = {
+  AMBER_MINUTES: 10,
+  RED_MINUTES: 20,
+} as const;
+
 export const ACTIVE_QUEUE_STATUSES: readonly OrderStatus[] = [
   'SUBMITTED',
   'WAITING_IN_QUEUE',

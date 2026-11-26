@@ -82,6 +82,21 @@ class UpdateOrderStatusDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsString()
+  holdReason?: string;
+}
+
+class ReorderDto {
+  @IsEnum(['UP', 'DOWN'])
+  direction!: 'UP' | 'DOWN';
+}
+
+class ReprintDto {
+  @IsOptional()
+  @IsString()
+  reason?: string;
 }
 
 class AdjustPriceDto {
@@ -141,9 +156,17 @@ export class OrdersController {
   getShopQueue(
     @Param('shopId') shopId: string,
     @Query('view') view: 'active' | 'ready' | 'unpaid' | 'completed' | 'all' = 'active',
+    @Query('page') page = '1',
+    @Query('pageSize') pageSize = '20',
     @Req() req: { user: { userId: string } },
   ) {
-    return this.ordersService.getShopQueue(shopId, req.user.userId, view);
+    return this.ordersService.getShopQueue(
+      shopId,
+      req.user.userId,
+      view,
+      parseInt(page, 10) || 1,
+      parseInt(pageSize, 10) || 20,
+    );
   }
 
   @UseGuards(JwtAuthGuard)
@@ -158,7 +181,37 @@ export class OrdersController {
       req.user.userId,
       dto.status,
       dto.notes,
+      dto.holdReason,
     );
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':orderId/skip')
+  skipOrder(
+    @Param('orderId') orderId: string,
+    @Req() req: { user: { userId: string } },
+  ) {
+    return this.ordersService.skipOrder(orderId, req.user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':orderId/reorder')
+  reorderOrder(
+    @Param('orderId') orderId: string,
+    @Req() req: { user: { userId: string } },
+    @Body() dto: ReorderDto,
+  ) {
+    return this.ordersService.reorderOrder(orderId, req.user.userId, dto.direction);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':orderId/reprint')
+  reprintOrder(
+    @Param('orderId') orderId: string,
+    @Req() req: { user: { userId: string } },
+    @Body() dto: ReprintDto,
+  ) {
+    return this.ordersService.reprintOrder(orderId, req.user.userId, dto.reason);
   }
 
   @UseGuards(JwtAuthGuard)

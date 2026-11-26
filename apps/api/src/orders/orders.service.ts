@@ -330,6 +330,7 @@ export class OrdersService {
       ticketNumber: order.ticketNumber,
       orderStatus: order.orderStatus,
       paymentStatus: order.paymentStatus,
+      holdReason: order.holdReason,
       subtotalPaise: order.subtotalPaise,
       subtotal: paiseToRupees(order.subtotalPaise),
       totalAmount,
@@ -351,34 +352,70 @@ export class OrdersService {
     shopId: string,
     userId: string,
     view: 'active' | 'ready' | 'unpaid' | 'completed' | 'all' = 'active',
+    page = 1,
+    pageSize = 20,
   ) {
     await this.assertShopAccess(shopId, userId);
 
-    const allOrders = await this.prisma.order.findMany({
-      where: { shopId },
-      orderBy: [{ queuePosition: 'asc' }, { createdAt: 'asc' }],
-      include: ORDER_INCLUDE_FOR_STAFF,
-    });
+    const safePage = Math.max(1, Math.floor(page || 1));
+    const safePageSize = Math.min(100, Math.max(1, Math.floor(pageSize || 20)));
 
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
 
-    const activeSet = new Set<string>(ACTIVE_QUEUE_STATUSES);
+    const activeStatuses = [...ACTIVE_QUEUE_STATUSES] as OrderStatus[];
+    const activeSet = new Set<string>(activeStatuses);
+    const pendingSet = new Set<string>([
+      'SUBMITTED',
+      'WAITING_IN_QUEUE',
+      'PROCESSING',
+      'ON_HOLD',
+    ]);
 
-    const activeOrders = allOrders.filter((o) => activeSet.has(o.orderStatus));
-    const readyOrders = allOrders.filter(
-      (o) => o.orderStatus === 'READY_FOR_COLLECTION',
-    );
-    const unpaidOrders = allOrders.filter(
-      (o) => o.paymentStatus !== 'PAID' && o.orderStatus !== 'CANCELLED',
-    );
-    const completedTodayOrders = allOrders.filter(
-      (o) =>
-        ['COLLECTED', 'COMPLETED'].includes(o.orderStatus) &&
-        o.createdAt >= startOfToday,
-    );
+    // Single server-side grouped count query (never fetches all orders)
+    const grouped = await this.prisma.$queryRaw<
+      {
+        order_status: string;
+        payment_status: string;
+        is_today: boolean;
+        cnt: number;
+      }[]
+    >`
+      WITH base AS (
+        SELECT "order_status"::text AS order_status,
+               "payment_status"::text AS payment_status,
+               ("created_at" >= ${startOfToday}) AS is_today
+        FROM "orders"
+        WHERE "shop_id" = ${shopId}
+      )
+      SELECT order_status, payment_status, is_today, COUNT(*)::int AS cnt
+      FROM base
+      GROUP BY order_status, payment_status, is_today
+    `;
 
-    const todayOrders = allOrders.filter((o) => o.createdAt >= startOfToday);
+    const counts = { active: 0, ready: 0, unpaid: 0, completed: 0, all: 0 };
+    let ordersToday = 0;
+    let pendingOrders = 0;
+    let printingOrders = 0;
+    let completedOrders = 0;
+
+    for (const row of grouped) {
+      const c = Number(row.cnt) || 0;
+      counts.all += c;
+      if (row.is_today) ordersToday += c;
+      if (activeSet.has(row.order_status)) counts.active += c;
+      if (row.order_status === 'READY_FOR_COLLECTION') counts.ready += c;
+      if (row.payment_status !== 'PAID' && row.order_status !== 'CANCELLED') {
+        counts.unpaid += c;
+      }
+      if (['COLLECTED', 'COMPLETED'].includes(row.order_status)) {
+        completedOrders += c;
+        if (row.is_today) counts.completed += c;
+      }
+      if (pendingSet.has(row.order_status)) pendingOrders += c;
+      if (row.order_status === 'PRINTING') printingOrders += c;
+    }
+
     const collectedAgg = await this.prisma.payment.aggregate({
       _sum: { amountPaise: true },
       where: {
@@ -388,38 +425,70 @@ export class OrdersService {
     });
     const totalCollectedTodayPaise = collectedAgg._sum.amountPaise ?? 0;
 
-    let filteredOrders = activeOrders;
-    if (view === 'ready') filteredOrders = readyOrders;
-    else if (view === 'unpaid') filteredOrders = unpaidOrders;
-    else if (view === 'completed') filteredOrders = completedTodayOrders;
-    else if (view === 'all') filteredOrders = allOrders;
+    let where: Prisma.OrderWhereInput = { shopId };
+    let orderBy: Prisma.OrderOrderByWithRelationInput[] = [
+      { queuePosition: 'asc' },
+      { createdAt: 'asc' },
+    ];
+    let usePagination = false;
 
-    const counts = {
-      active: activeOrders.length,
-      ready: readyOrders.length,
-      unpaid: unpaidOrders.length,
-      completed: completedTodayOrders.length,
-      all: allOrders.length,
-    };
+    if (view === 'active') {
+      where = { shopId, orderStatus: { in: activeStatuses } };
+    } else if (view === 'ready') {
+      where = { shopId, orderStatus: 'READY_FOR_COLLECTION' };
+    } else if (view === 'unpaid') {
+      where = {
+        shopId,
+        paymentStatus: { not: 'PAID' },
+        orderStatus: { not: 'CANCELLED' },
+      };
+    } else if (view === 'completed') {
+      where = {
+        shopId,
+        orderStatus: { in: ['COLLECTED', 'COMPLETED'] },
+        createdAt: { gte: startOfToday },
+      };
+      orderBy = [{ createdAt: 'desc' }];
+      usePagination = true;
+    } else if (view === 'all') {
+      where = { shopId };
+      orderBy = [{ createdAt: 'desc' }];
+      usePagination = true;
+    }
+
+    const totalForView = counts[view] ?? counts.all;
+    const orders = await this.prisma.order.findMany({
+      where,
+      orderBy,
+      ...(usePagination && {
+        skip: (safePage - 1) * safePageSize,
+        take: safePageSize,
+      }),
+      include: ORDER_INCLUDE_FOR_STAFF,
+    });
 
     const stats = {
-      ordersToday: todayOrders.length,
-      pendingOrders: allOrders.filter((o) =>
-        ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'ON_HOLD'].includes(
-          o.orderStatus,
-        ),
-      ).length,
-      printingOrders: allOrders.filter((o) => o.orderStatus === 'PRINTING').length,
-      readyForCollection: readyOrders.length,
-      completedOrders: allOrders.filter((o) =>
-        ['COLLECTED', 'COMPLETED'].includes(o.orderStatus),
-      ).length,
-      unpaidOrders: unpaidOrders.length,
+      ordersToday,
+      pendingOrders,
+      printingOrders,
+      readyForCollection: counts.ready,
+      completedOrders,
+      unpaidOrders: counts.unpaid,
       totalCollectedTodayPaise,
       totalCollectedToday: paiseToRupees(totalCollectedTodayPaise),
     };
 
-    return { orders: filteredOrders, counts, stats };
+    return {
+      orders,
+      counts,
+      stats,
+      pagination: {
+        page: safePage,
+        pageSize: safePageSize,
+        total: totalForView,
+        totalPages: Math.max(1, Math.ceil(totalForView / safePageSize)),
+      },
+    };
   }
 
   async updateOrderStatus(
@@ -427,6 +496,7 @@ export class OrdersService {
     userId: string,
     status: OrderStatus,
     notes?: string,
+    holdReason?: string,
   ) {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) {
@@ -447,10 +517,18 @@ export class OrdersService {
           ? 'COMPLETED'
           : status;
 
+      const nextHoldReason =
+        nextOrderStatus === 'ON_HOLD'
+          ? holdReason?.trim() || order.holdReason || null
+          : ['WAITING_IN_QUEUE', 'PRINTING', 'PROCESSING'].includes(nextOrderStatus)
+            ? null
+            : order.holdReason;
+
       const res = await tx.order.update({
         where: { id: orderId },
         data: {
           orderStatus: nextOrderStatus,
+          holdReason: nextHoldReason,
           ...(notes !== undefined && { notes }),
         },
         include: ORDER_INCLUDE_FOR_STAFF,
@@ -488,6 +566,112 @@ export class OrdersService {
 
     this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
     return updated;
+  }
+
+  /**
+   * Moves an active order behind the next active order without changing status.
+   */
+  async skipOrder(orderId: string, userId: string) {
+    return this.reorderOrder(orderId, userId, 'DOWN', 'ORDER_SKIPPED');
+  }
+
+  /**
+   * Moves an active order UP or DOWN in queuePosition and writes ActivityLog.
+   */
+  async reorderOrder(
+    orderId: string,
+    userId: string,
+    direction: 'UP' | 'DOWN',
+    actionName: 'ORDER_REORDERED' | 'ORDER_SKIPPED' = 'ORDER_REORDERED',
+  ) {
+    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    await this.assertShopAccess(order.shopId, userId);
+
+    const activeStatuses = [...ACTIVE_QUEUE_STATUSES] as OrderStatus[];
+    const activeOrders = await this.prisma.order.findMany({
+      where: { shopId: order.shopId, orderStatus: { in: activeStatuses } },
+      orderBy: [{ queuePosition: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, queuePosition: true },
+    });
+
+    const idx = activeOrders.findIndex((o) => o.id === order.id);
+    if (idx === -1) {
+      throw new BadRequestException('Only active queue orders can be reordered');
+    }
+
+    const swapIdx = direction === 'UP' ? idx - 1 : idx + 1;
+    if (swapIdx < 0 || swapIdx >= activeOrders.length) {
+      throw new BadRequestException(
+        direction === 'UP' ? 'Order is already first in queue' : 'Order is already last in queue',
+      );
+    }
+
+    const target = activeOrders[swapIdx];
+    const currentPos = order.queuePosition;
+    const targetPos =
+      target.queuePosition === currentPos
+        ? direction === 'UP'
+          ? Math.max(1, currentPos - 1)
+          : currentPos + 1
+        : target.queuePosition;
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.order.update({
+        where: { id: target.id },
+        data: { queuePosition: currentPos },
+      });
+      const res = await tx.order.update({
+        where: { id: order.id },
+        data: { queuePosition: targetPos },
+        include: ORDER_INCLUDE_FOR_STAFF,
+      });
+      await tx.activityLog.create({
+        data: {
+          shopId: order.shopId,
+          userId,
+          action: actionName,
+          entityType: 'Order',
+          entityId: order.id,
+          metadata: {
+            direction,
+            fromPosition: currentPos,
+            toPosition: targetPos,
+            swappedWithOrderId: target.id,
+          },
+        },
+      });
+      return res;
+    });
+
+    this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
+    return updated;
+  }
+
+  async reprintOrder(orderId: string, userId: string, reason?: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: ORDER_INCLUDE_FOR_STAFF,
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    await this.assertShopAccess(order.shopId, userId);
+
+    await this.prisma.activityLog.create({
+      data: {
+        shopId: order.shopId,
+        userId,
+        action: 'ORDER_REPRINTED',
+        entityType: 'Order',
+        entityId: order.id,
+        metadata: { reason: reason?.trim() || 'Operator requested reprint' },
+      },
+    });
+
+    return order;
   }
 
   /**

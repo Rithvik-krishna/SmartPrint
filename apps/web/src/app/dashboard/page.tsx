@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { io } from 'socket.io-client';
@@ -9,14 +9,16 @@ import {
   QrCode,
   LogOut,
   Eye,
-  PauseCircle,
   PlayCircle,
   CheckCircle2,
-  XCircle,
   IndianRupee,
   ExternalLink,
   Plus,
   Settings,
+  MoreVertical,
+  Clock,
+  Undo2,
+  StickyNote,
 } from 'lucide-react';
 import {
   DEFAULT_SHOP_PRICING,
@@ -29,11 +31,15 @@ import {
   ShopPricingConfig,
   suggestShopSlug,
   validateShopSlug,
+  WAIT_TIME_THRESHOLDS,
 } from '@smartprint/shared';
 import { API_URL, apiFetch, getAuthToken, setAuthToken } from '@/lib/api';
 
+type QueueView = 'active' | 'ready' | 'unpaid' | 'completed' | 'all';
+
 interface Shop {
   id: string;
+  ownerId: string;
   name: string;
   slug: string;
   address?: string;
@@ -51,7 +57,7 @@ interface OrderDoc {
   orientation?: string;
   copies: number;
   pageRange?: string;
-  estimatedPrice: number;
+  totalPricePaise: number;
 }
 
 interface OrderItem {
@@ -64,6 +70,7 @@ interface OrderItem {
   paymentStatus: string;
   queuePosition: number;
   notes?: string;
+  holdReason?: string | null;
   createdAt: string;
   documents: OrderDoc[];
   payments: { amountPaise: number; paymentMethod: string }[];
@@ -79,14 +86,52 @@ interface DashboardStats {
   totalCollectedTodayPaise: number;
 }
 
+interface PaginationInfo {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+const EMPTY_STATE_BY_VIEW: Record<QueueView, { title: string; subtitle: string }> = {
+  active: {
+    title: 'No active orders in the queue',
+    subtitle: 'Share your Shop QR code so customers can upload documents and get in line.',
+  },
+  ready: {
+    title: 'No orders waiting for collection',
+    subtitle: 'Orders marked Ready will appear here until the customer picks them up.',
+  },
+  unpaid: {
+    title: 'All orders are paid up',
+    subtitle: 'Any order with a remaining cash or UPI counter balance will show here.',
+  },
+  completed: {
+    title: 'No completed orders today',
+    subtitle: 'Collected and settled orders from today will appear here.',
+  },
+  all: {
+    title: 'No orders yet',
+    subtitle: 'Print your shop QR poster and place it at the counter to start receiving orders.',
+  },
+};
+
 export default function DashboardPage() {
   const router = useRouter();
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [shops, setShops] = useState<Shop[]>([]);
   const [activeShop, setActiveShop] = useState<Shop | null>(null);
   const [orders, setOrders] = useState<OrderItem[]>([]);
   const [stats, setStats] = useState<DashboardStats | null>(null);
-  const [queueView, setQueueView] = useState<'active' | 'ready' | 'unpaid' | 'completed' | 'all'>('active');
-  const [counts, setCounts] = useState<Record<string, number>>({
+  const [queueView, setQueueView] = useState<QueueView>('active');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<PaginationInfo>({
+    page: 1,
+    pageSize: 20,
+    total: 0,
+    totalPages: 1,
+  });
+  const [counts, setCounts] = useState<Record<QueueView, number>>({
     active: 0,
     ready: 0,
     unpaid: 0,
@@ -94,6 +139,10 @@ export default function DashboardPage() {
     all: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Secondary menu state
+  const [openMenuOrderId, setOpenMenuOrderId] = useState<string | null>(null);
 
   // Create shop state
   const [showCreateShop, setShowCreateShop] = useState(false);
@@ -113,6 +162,16 @@ export default function DashboardPage() {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState<'CASH' | 'UPI' | 'OTHER'>('CASH');
 
+  // Hold modal state
+  const [holdOrder, setHoldOrder] = useState<OrderItem | null>(null);
+  const [holdReason, setHoldReason] = useState('');
+
+  // Adjust price modal state (OWNER only)
+  const [adjustOrder, setAdjustOrder] = useState<OrderItem | null>(null);
+  const [adjustRupees, setAdjustRupees] = useState('');
+  const [adjustReason, setAdjustReason] = useState('');
+  const [adjustError, setAdjustError] = useState<string | null>(null);
+
   // Pricing modal state
   const [showPricingModal, setShowPricingModal] = useState(false);
   const [pricingForm, setPricingForm] = useState<ShopPricingConfig>(DEFAULT_SHOP_PRICING);
@@ -126,21 +185,33 @@ export default function DashboardPage() {
   } | null>(null);
   const [loadingPrintDocId, setLoadingPrintDocId] = useState<string | null>(null);
 
+  // 10-second Undo toast for non-financial status changes
+  const [undoToast, setUndoToast] = useState<{
+    orderId: string;
+    ticketNumber: number;
+    newStatus: string;
+  } | null>(null);
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const interval = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(interval);
+  }, []);
+
   const loadQueue = useCallback(
-    async (
-      shopId: string,
-      view: 'active' | 'ready' | 'unpaid' | 'completed' | 'all' = queueView,
-    ) => {
+    async (shopId: string, view: QueueView = queueView, targetPage = page) => {
       const data = await apiFetch<{
         orders: OrderItem[];
-        counts: Record<string, number>;
+        counts: Record<QueueView, number>;
         stats: DashboardStats;
-      }>(`/orders/shop/${shopId}?view=${view}`);
+        pagination?: PaginationInfo;
+      }>(`/orders/shop/${shopId}?view=${view}&page=${targetPage}&pageSize=20`);
       setOrders(data.orders);
       if (data.counts) setCounts(data.counts);
       setStats(data.stats);
+      if (data.pagination) setPagination(data.pagination);
     },
-    [queueView],
+    [queueView, page],
   );
 
   useEffect(() => {
@@ -150,12 +221,16 @@ export default function DashboardPage() {
       return;
     }
 
-    apiFetch<Shop[]>('/shops/my')
-      .then((myShops) => {
+    Promise.all([
+      apiFetch<{ id: string }>('/auth/me'),
+      apiFetch<Shop[]>('/shops/my'),
+    ])
+      .then(([me, myShops]) => {
+        setCurrentUserId(me.id);
         setShops(myShops);
         if (myShops.length > 0) {
           setActiveShop(myShops[0]);
-          return loadQueue(myShops[0].id);
+          return loadQueue(myShops[0].id, 'active', 1);
         } else {
           setShowCreateShop(true);
         }
@@ -165,7 +240,7 @@ export default function DashboardPage() {
         router.push('/login');
       })
       .finally(() => setLoading(false));
-  }, [router, loadQueue]);
+  }, [router]);
 
   useEffect(() => {
     if (!activeShop) return;
@@ -174,13 +249,44 @@ export default function DashboardPage() {
       auth: { token: getAuthToken() },
     });
     socket.emit('join-shop', { shopId: activeShop.id });
-    socket.on('order:created', () => loadQueue(activeShop.id));
-    socket.on('order:updated', () => loadQueue(activeShop.id));
+    socket.on('order:created', () => loadQueue(activeShop.id, queueView, page));
+    socket.on('order:updated', () => loadQueue(activeShop.id, queueView, page));
 
     return () => {
       socket.disconnect();
     };
-  }, [activeShop, loadQueue]);
+  }, [activeShop, queueView, page, loadQueue]);
+
+  const showUndoToast = (order: OrderItem, newStatus: string) => {
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoToast({
+      orderId: order.id,
+      ticketNumber: order.ticketNumber,
+      newStatus,
+    });
+    undoTimerRef.current = setTimeout(() => {
+      setUndoToast(null);
+    }, 10_000);
+  };
+
+  const handleRevertStatus = async () => {
+    if (!undoToast || !activeShop) return;
+    await apiFetch(`/orders/${undoToast.orderId}/revert-status`, {
+      method: 'POST',
+    });
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+    setUndoToast(null);
+    await loadQueue(activeShop.id, queueView, page);
+  };
+
+  const switchView = async (nextView: QueueView) => {
+    setQueueView(nextView);
+    setPage(1);
+    setOpenMenuOrderId(null);
+    if (activeShop) {
+      await loadQueue(activeShop.id, nextView, 1);
+    }
+  };
 
   const handleCreateShop = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -202,7 +308,7 @@ export default function DashboardPage() {
       setShops((prev) => [created, ...prev]);
       setActiveShop(created);
       setShowCreateShop(false);
-      await loadQueue(created.id, 'active');
+      await loadQueue(created.id, 'active', 1);
     } catch (err) {
       setSlugError(err instanceof Error ? err.message : 'Failed to create shop');
     }
@@ -216,13 +322,76 @@ export default function DashboardPage() {
     setQrModal(data);
   };
 
-  const updateOrderStatus = async (orderId: string, status: string) => {
+  const updateOrderStatus = async (
+    order: OrderItem,
+    status: string,
+    reason?: string,
+  ) => {
     if (!activeShop) return;
-    await apiFetch(`/orders/${orderId}/status`, {
+    setOpenMenuOrderId(null);
+    await apiFetch(`/orders/${order.id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({
+        status,
+        ...(reason ? { holdReason: reason } : {}),
+      }),
     });
-    await loadQueue(activeShop.id);
+    showUndoToast(order, status);
+    await loadQueue(activeShop.id, queueView, page);
+  };
+
+  const handleSkipOrder = async (orderId: string) => {
+    if (!activeShop) return;
+    setOpenMenuOrderId(null);
+    await apiFetch(`/orders/${orderId}/skip`, { method: 'POST' });
+    await loadQueue(activeShop.id, queueView, page);
+  };
+
+  const handleReorderOrder = async (orderId: string, direction: 'UP' | 'DOWN') => {
+    if (!activeShop) return;
+    setOpenMenuOrderId(null);
+    await apiFetch(`/orders/${orderId}/reorder`, {
+      method: 'POST',
+      body: JSON.stringify({ direction }),
+    });
+    await loadQueue(activeShop.id, queueView, page);
+  };
+
+  const handleReprintOrder = async (order: OrderItem) => {
+    setOpenMenuOrderId(null);
+    await apiFetch(`/orders/${order.id}/reprint`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: 'Operator reprint from queue' }),
+    });
+    if (order.documents.length > 0) {
+      await handlePrintDocument(order, order.documents[0]);
+    }
+  };
+
+  const handleAdjustPriceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustOrder || !activeShop) return;
+    setAdjustError(null);
+    const amountPaise = rupeesToPaise(parseFloat(adjustRupees));
+    if (!amountPaise || Number.isNaN(amountPaise)) {
+      setAdjustError('Enter a non-zero rupee amount (e.g. 10 or -5).');
+      return;
+    }
+    try {
+      await apiFetch(`/orders/${adjustOrder.id}/adjust-price`, {
+        method: 'POST',
+        body: JSON.stringify({
+          amountPaise,
+          reason: adjustReason.trim(),
+        }),
+      });
+      setAdjustOrder(null);
+      setAdjustRupees('');
+      setAdjustReason('');
+      await loadQueue(activeShop.id, queueView, page);
+    } catch (err) {
+      setAdjustError(err instanceof Error ? err.message : 'Failed to adjust price');
+    }
   };
 
   const previewDocument = async (docId: string) => {
@@ -242,7 +411,7 @@ export default function DashboardPage() {
     });
     setPaymentOrder(null);
     setPayAmount('');
-    await loadQueue(activeShop.id);
+    await loadQueue(activeShop.id, queueView, page);
   };
 
   const openPricingModal = () => {
@@ -274,13 +443,11 @@ export default function DashboardPage() {
 
   const launchPrintWindow = (doc: OrderDoc, blobUrl: string) => {
     const paper = doc.paperSize === 'A3' ? 'A3' : 'A4';
-    const orient =
-      doc.orientation === 'LANDSCAPE' ? 'landscape' : 'portrait';
+    const orient = doc.orientation === 'LANDSCAPE' ? 'landscape' : 'portrait';
     const isPdf = doc.mimeType === 'application/pdf';
     const duplexLabel =
       doc.duplexMode === 'DOUBLE_SIDED' ? 'Double-sided' : 'Single-sided';
-    const colourLabel =
-      doc.colourMode === 'COLOUR' ? 'Colour' : 'Black & White';
+    const colourLabel = doc.colourMode === 'COLOUR' ? 'Colour' : 'Black & White';
 
     const printWin = window.open('', '_blank', 'width=980,height=760');
     if (!printWin) {
@@ -386,9 +553,13 @@ export default function DashboardPage() {
     );
   }
 
-  const nextEligibleId = orders.find((o) =>
-    ['SUBMITTED', 'WAITING_IN_QUEUE'].includes(o.orderStatus),
-  )?.id;
+  const nextEligibleId =
+    queueView === 'active'
+      ? orders.find((o) => ['SUBMITTED', 'WAITING_IN_QUEUE'].includes(o.orderStatus))?.id
+      : undefined;
+
+  const isShopOwner = Boolean(activeShop && currentUserId === activeShop.ownerId);
+  const emptyState = EMPTY_STATE_BY_VIEW[queueView];
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -456,29 +627,48 @@ export default function DashboardPage() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 space-y-6">
-        {/* Stats Overview */}
+        {/* Clickable Stats Overview */}
         {stats && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-            {[
-              { label: 'Today', value: stats.ordersToday },
-              { label: 'Pending', value: stats.pendingOrders },
-              { label: 'Printing', value: stats.printingOrders },
-              { label: 'Ready', value: stats.readyForCollection },
-              { label: 'Completed', value: stats.completedOrders },
-              { label: 'Unpaid', value: stats.unpaidOrders },
-              {
-                label: 'Collected',
-                value: `₹${paiseToRupees(stats.totalCollectedTodayPaise).toFixed(0)}`,
-              },
-            ].map((s) => (
-              <div
-                key={s.label}
-                className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm"
-              >
-                <p className="text-xs text-slate-500">{s.label}</p>
-                <p className="mt-1 text-xl font-bold text-slate-900">{s.value}</p>
-              </div>
-            ))}
+            {(
+              [
+                { label: 'Today', value: stats.ordersToday, targetView: 'all' as QueueView },
+                { label: 'Pending', value: stats.pendingOrders, targetView: 'active' as QueueView },
+                { label: 'Printing', value: stats.printingOrders, targetView: 'active' as QueueView },
+                { label: 'Ready', value: stats.readyForCollection, targetView: 'ready' as QueueView },
+                { label: 'Completed', value: stats.completedOrders, targetView: 'completed' as QueueView },
+                { label: 'Unpaid', value: stats.unpaidOrders, targetView: 'unpaid' as QueueView },
+                {
+                  label: 'Collected',
+                  value: `₹${paiseToRupees(stats.totalCollectedTodayPaise).toFixed(0)}`,
+                  targetView: null,
+                },
+              ] as const
+            ).map((s) =>
+              s.targetView ? (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => switchView(s.targetView)}
+                  className={`rounded-xl border p-3.5 text-left shadow-sm transition hover:border-indigo-300 ${
+                    queueView === s.targetView
+                      ? 'border-indigo-300 bg-indigo-50/40'
+                      : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <p className="text-xs text-slate-500">{s.label}</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">{s.value}</p>
+                </button>
+              ) : (
+                <div
+                  key={s.label}
+                  className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm"
+                >
+                  <p className="text-xs text-slate-500">{s.label}</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">{s.value}</p>
+                </div>
+              ),
+            )}
           </div>
         )}
 
@@ -490,26 +680,25 @@ export default function DashboardPage() {
                 Print Queue (FIFO)
               </h2>
               <p className="text-xs text-slate-500">
-                Active orders only. Completed, collected &amp; cancelled orders move to history tabs.
+                Active work in FIFO order. Completed, collected &amp; cancelled orders live in history tabs.
               </p>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-1.5" role="tablist">
               {(
                 [
                   ['active', 'Active'],
-                  ['ready', 'Ready'],
+                  ['ready', 'Ready for collection'],
                   ['unpaid', 'Unpaid'],
-                  ['completed', 'Completed Today'],
+                  ['completed', 'Completed today'],
                   ['all', 'All'],
                 ] as const
               ).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
-                  onClick={() => {
-                    setQueueView(key);
-                    if (activeShop) loadQueue(activeShop.id, key);
-                  }}
+                  role="tab"
+                  aria-selected={queueView === key}
+                  onClick={() => switchView(key)}
                   className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                     queueView === key
                       ? 'bg-indigo-600 text-white'
@@ -523,12 +712,13 @@ export default function DashboardPage() {
           </div>
 
           {orders.length === 0 ? (
-            <div className="p-10 text-center text-sm text-slate-500">
-              No orders in the queue yet. Share your shop QR code to receive orders!
+            <div className="p-12 text-center">
+              <p className="text-sm font-semibold text-slate-800">{emptyState.title}</p>
+              <p className="mt-1 text-xs text-slate-500">{emptyState.subtitle}</p>
             </div>
           ) : (
             <div className="divide-y divide-slate-200">
-              {orders.map((order) => {
+              {orders.map((order, idx) => {
                 const paidPaise = order.payments.reduce((s, p) => s + p.amountPaise, 0);
                 const balancePaise = Math.max(0, order.totalAmountPaise - paidPaise);
                 const balance = paiseToRupees(balancePaise);
@@ -540,17 +730,89 @@ export default function DashboardPage() {
                   order.orderStatus as OrderStatus,
                 );
 
+                const waitMinutes = Math.max(
+                  0,
+                  Math.floor((nowMs - new Date(order.createdAt).getTime()) / 60_000),
+                );
+                const waitBadgeClass =
+                  waitMinutes >= WAIT_TIME_THRESHOLDS.RED_MINUTES
+                    ? 'bg-red-100 text-red-800'
+                    : waitMinutes >= WAIT_TIME_THRESHOLDS.AMBER_MINUTES
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-slate-100 text-slate-600';
+
+                // Primary action per state (one primary button)
+                let primaryAction: {
+                  label: string;
+                  onClick: () => void;
+                  className: string;
+                } | null = null;
+
+                if (
+                  ['WAITING_IN_QUEUE', 'SUBMITTED', 'FAILED'].includes(
+                    order.orderStatus,
+                  ) &&
+                  allowedNext.includes('PRINTING')
+                ) {
+                  primaryAction = {
+                    label: 'Start printing',
+                    onClick: () => updateOrderStatus(order, 'PRINTING'),
+                    className: 'bg-indigo-600 text-white hover:bg-indigo-700',
+                  };
+                } else if (
+                  order.orderStatus === 'ON_HOLD' &&
+                  allowedNext.includes('WAITING_IN_QUEUE')
+                ) {
+                  primaryAction = {
+                    label: 'Resume',
+                    onClick: () => updateOrderStatus(order, 'WAITING_IN_QUEUE'),
+                    className: 'bg-indigo-600 text-white hover:bg-indigo-700',
+                  };
+                } else if (
+                  order.orderStatus === 'PRINTING' &&
+                  allowedNext.includes('READY_FOR_COLLECTION')
+                ) {
+                  primaryAction = {
+                    label: 'Mark ready',
+                    onClick: () => updateOrderStatus(order, 'READY_FOR_COLLECTION'),
+                    className: 'bg-emerald-600 text-white hover:bg-emerald-700',
+                  };
+                } else if (order.orderStatus === 'READY_FOR_COLLECTION') {
+                  primaryAction = {
+                    label:
+                      balancePaise > 0
+                        ? 'Collect & take payment'
+                        : 'Confirm collection',
+                    onClick: () => {
+                      if (balancePaise > 0) {
+                        setPaymentOrder(order);
+                        setPayAmount(balance.toFixed(2));
+                      } else {
+                        updateOrderStatus(order, 'COLLECTED');
+                      }
+                    },
+                    className: 'bg-teal-600 text-white hover:bg-teal-700',
+                  };
+                }
+
                 return (
                   <div
                     key={order.id}
-                    className={`p-5 transition ${
-                      isNext ? 'bg-indigo-50/50 border-l-4 border-l-indigo-600' : ''
+                    data-testid={`order-card-${order.ticketNumber}`}
+                    className={`transition ${
+                      isNext
+                        ? 'bg-indigo-50/50 border-l-4 border-l-indigo-600 p-6'
+                        : 'p-5'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div>
-                        <div className="flex items-center gap-2.5">
-                          <span className="text-lg font-extrabold text-slate-900">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span
+                            className={`font-extrabold text-slate-900 ${
+                              isNext ? 'text-3xl' : 'text-2xl'
+                            }`}
+                          >
                             #{order.ticketNumber}
                           </span>
                           <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-mono text-slate-600">
@@ -568,104 +830,239 @@ export default function DashboardPage() {
                           >
                             {order.paymentStatus}
                           </span>
+                          {!isTerminal && (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${waitBadgeClass}`}
+                            >
+                              <Clock className="h-3 w-3" /> waiting {waitMinutes} min
+                            </span>
+                          )}
                           {isNext && (
-                            <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                              NEXT
+                            <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                              NEXT UP
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {order.customerReference} • ₹
-                          {paiseToRupees(order.totalAmountPaise).toFixed(2)} total
-                          {balancePaise > 0 && ` (₹${balance.toFixed(2)} due)`}
-                          {order.notes && ` • Note: "${order.notes}"`}
+
+                        <p className="text-sm text-slate-700">
+                          <strong className="font-semibold text-slate-900">
+                            {order.customerReference}
+                          </strong>{' '}
+                          • ₹{paiseToRupees(order.totalAmountPaise).toFixed(2)} total
+                          {balancePaise > 0 && (
+                            <span className="font-medium text-amber-700">
+                              {' '}
+                              (₹{balance.toFixed(2)} due)
+                            </span>
+                          )}
                         </p>
+
+                        {order.notes && (
+                          <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
+                            <StickyNote className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                            <span>Customer note: {order.notes}</span>
+                          </div>
+                        )}
                       </div>
 
-                      {/* State-aware Queue Controls */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        {allowedNext.includes('PRINTING') && (
-                          <button
-                            type="button"
-                            onClick={() => updateOrderStatus(order.id, 'PRINTING')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
-                          >
-                            <PlayCircle className="h-3.5 w-3.5" /> Start Printing
-                          </button>
-                        )}
-                        {allowedNext.includes('READY_FOR_COLLECTION') && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateOrderStatus(order.id, 'READY_FOR_COLLECTION')
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Mark Ready
-                          </button>
-                        )}
-                        {allowedNext.includes('COLLECTED') && (
-                          <button
-                            type="button"
-                            onClick={() => updateOrderStatus(order.id, 'COLLECTED')}
-                            className="inline-flex items-center gap-1 rounded-lg bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Collection
-                          </button>
-                        )}
-                        {allowedNext.includes('ON_HOLD') && (
-                          <button
-                            type="button"
-                            onClick={() => updateOrderStatus(order.id, 'ON_HOLD')}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                          >
-                            <PauseCircle className="h-3.5 w-3.5" /> Hold
-                          </button>
-                        )}
-                        {order.paymentStatus !== 'PAID' &&
-                          order.orderStatus !== 'CANCELLED' && (
+                      {/* Primary Action + Secondary Menu (none on terminal orders) */}
+                      {!isTerminal && (
+                        <div className="relative flex items-center gap-2">
+                          {primaryAction && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setPaymentOrder(order);
-                                setPayAmount(balance.toFixed(2));
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                              onClick={primaryAction.onClick}
+                              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold shadow-sm ${primaryAction.className}`}
                             >
-                              <IndianRupee className="h-3.5 w-3.5" /> Record Payment
+                              {order.orderStatus === 'READY_FOR_COLLECTION' ? (
+                                <CheckCircle2 className="h-4 w-4" />
+                              ) : (
+                                <PlayCircle className="h-4 w-4" />
+                              )}
+                              {primaryAction.label}
                             </button>
                           )}
-                        {allowedNext.includes('CANCELLED') && (
+
+                          {balancePaise > 0 &&
+                            order.orderStatus !== 'READY_FOR_COLLECTION' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPaymentOrder(order);
+                                  setPayAmount(balance.toFixed(2));
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                              >
+                                <IndianRupee className="h-3.5 w-3.5" /> Pay
+                              </button>
+                            )}
+
                           <button
                             type="button"
-                            onClick={() => updateOrderStatus(order.id, 'CANCELLED')}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50"
+                            aria-label={`More actions for ticket #${order.ticketNumber}`}
+                            onClick={() =>
+                              setOpenMenuOrderId((cur) =>
+                                cur === order.id ? null : order.id,
+                              )
+                            }
+                            className="rounded-lg border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
                           >
-                            <XCircle className="h-3.5 w-3.5" /> Cancel
+                            <MoreVertical className="h-4 w-4" />
                           </button>
-                        )}
-                      </div>
+
+                          {openMenuOrderId === order.id && (
+                            <div className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-xs">
+                              {allowedNext.includes('ON_HOLD') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuOrderId(null);
+                                    setHoldOrder(order);
+                                    setHoldReason(order.holdReason || '');
+                                  }}
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Hold order...
+                                </button>
+                              )}
+                              {order.orderStatus === 'ON_HOLD' &&
+                                allowedNext.includes('WAITING_IN_QUEUE') && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateOrderStatus(order, 'WAITING_IN_QUEUE')
+                                    }
+                                    className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                  >
+                                    Resume to queue
+                                  </button>
+                                )}
+                              {queueView === 'active' && idx < orders.length - 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSkipOrder(order.id)}
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Skip behind next
+                                </button>
+                              )}
+                              {queueView === 'active' && idx > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleReorderOrder(order.id, 'UP')}
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Move up in queue
+                                </button>
+                              )}
+                              {queueView === 'active' && idx < orders.length - 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleReorderOrder(order.id, 'DOWN')}
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Move down in queue
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleReprintOrder(order)}
+                                className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                Reprint
+                              </button>
+                              {isShopOwner && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuOrderId(null);
+                                    setAdjustOrder(order);
+                                    setAdjustRupees('');
+                                    setAdjustReason('');
+                                    setAdjustError(null);
+                                  }}
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Adjust price...
+                                </button>
+                              )}
+                              {allowedNext.includes('CANCELLED') && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuOrderId(null);
+                                    if (
+                                      window.confirm(
+                                        `Cancel Ticket #${order.ticketNumber}?`,
+                                      )
+                                    ) {
+                                      updateOrderStatus(order, 'CANCELLED');
+                                    }
+                                  }}
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-red-600 hover:bg-red-50"
+                                >
+                                  Cancel order
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Documents in Order */}
+                    {/* Documents in Order with Distinct Chips */}
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {order.documents.map((doc) => (
                         <div
                           key={doc.id}
-                          className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs"
                         >
-                          <div>
-                            <p className="font-semibold text-slate-800">
-                              {doc.originalFilename}
+                          <div className="space-y-1">
+                            <p className="font-semibold text-slate-900">
+                              {doc.originalFilename}{' '}
+                              <span className="font-normal text-slate-500">
+                                ({doc.pageCount}p)
+                              </span>
                             </p>
-                            <p className="text-slate-500">
-                              {doc.pageCount}p • {doc.copies}x • {doc.colourMode} •{' '}
-                              {doc.duplexMode === 'DOUBLE_SIDED'
-                                ? 'Double-sided'
-                                : 'Single-sided'}{' '}
-                              • {doc.paperSize}
-                              {doc.pageRange ? ` • Pages: ${doc.pageRange}` : ''}
-                            </p>
+                            <div className="flex flex-wrap gap-1">
+                              <span
+                                className={`rounded px-1.5 py-0.5 font-semibold ${
+                                  doc.colourMode === 'COLOUR'
+                                    ? 'bg-fuchsia-100 text-fuchsia-800'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {doc.colourMode}
+                              </span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 font-semibold ${
+                                  doc.duplexMode === 'DOUBLE_SIDED'
+                                    ? 'bg-sky-100 text-sky-800'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {doc.duplexMode === 'DOUBLE_SIDED'
+                                  ? 'DOUBLE-SIDED'
+                                  : '1-SIDED'}
+                              </span>
+                              <span
+                                className={`rounded px-1.5 py-0.5 font-semibold ${
+                                  doc.paperSize === 'A3'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {doc.paperSize}
+                              </span>
+                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">
+                                {doc.copies}x
+                              </span>
+                              {doc.pageRange && (
+                                <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700">
+                                  Pages: {doc.pageRange}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
@@ -695,8 +1092,71 @@ export default function DashboardPage() {
               })}
             </div>
           )}
+
+          {/* Pagination for Completed Today & All */}
+          {(queueView === 'completed' || queueView === 'all') &&
+            pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-600">
+                <span>
+                  Page {pagination.page} of {pagination.totalPages} ({pagination.total} orders)
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={pagination.page <= 1}
+                    onClick={() => {
+                      const prev = pagination.page - 1;
+                      setPage(prev);
+                      if (activeShop) loadQueue(activeShop.id, queueView, prev);
+                    }}
+                    className="rounded border border-slate-300 px-2.5 py-1 disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pagination.page >= pagination.totalPages}
+                    onClick={() => {
+                      const next = pagination.page + 1;
+                      setPage(next);
+                      if (activeShop) loadQueue(activeShop.id, queueView, next);
+                    }}
+                    className="rounded border border-slate-300 px-2.5 py-1 disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            )}
         </section>
       </main>
+
+      {/* 10-second Undo Toast (non-financial status changes only) */}
+      {undoToast && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl"
+        >
+          <span>
+            Ticket #{undoToast.ticketNumber} moved to{' '}
+            <strong>{undoToast.newStatus.replace(/_/g, ' ')}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={handleRevertStatus}
+            className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-400"
+          >
+            <Undo2 className="h-3.5 w-3.5" /> Undo
+          </button>
+          <button
+            type="button"
+            onClick={() => setUndoToast(null)}
+            className="text-xs text-slate-400 hover:text-white"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Create Shop Modal */}
       {showCreateShop && (
@@ -767,6 +1227,113 @@ export default function DashboardPage() {
                 className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
               >
                 Create Shop
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Hold Reason Modal */}
+      {holdOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await updateOrderStatus(holdOrder, 'ON_HOLD', holdReason);
+              setHoldOrder(null);
+              setHoldReason('');
+            }}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <h2 className="text-lg font-bold text-slate-900">
+              Hold Order #{holdOrder.ticketNumber}
+            </h2>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Reason (shown to customer)
+              </label>
+              <input
+                type="text"
+                value={holdReason}
+                onChange={(e) => setHoldReason(e.target.value)}
+                placeholder="e.g. Waiting for A3 paper refill"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setHoldOrder(null)}
+                className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700"
+              >
+                Put On Hold
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Adjust Price Modal (OWNER only) */}
+      {adjustOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <form
+            onSubmit={handleAdjustPriceSubmit}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <h2 className="text-lg font-bold text-slate-900">
+              Adjust Price (#{adjustOrder.ticketNumber})
+            </h2>
+            {adjustError && (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+                {adjustError}
+              </div>
+            )}
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Adjustment Amount in ₹ (use negative for discount)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                required
+                value={adjustRupees}
+                onChange={(e) => setAdjustRupees(e.target.value)}
+                placeholder="e.g. 15 or -5"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Reason (visible to customer)
+              </label>
+              <input
+                type="text"
+                required
+                value={adjustReason}
+                onChange={(e) => setAdjustReason(e.target.value)}
+                placeholder="e.g. Spiral binding"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdjustOrder(null)}
+                className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+              >
+                Apply Adjustment
               </button>
             </div>
           </form>
@@ -1022,7 +1589,7 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    await updateOrderStatus(activePrintJob.order.id, 'PRINTING');
+                    await updateOrderStatus(activePrintJob.order, 'PRINTING');
                     setActivePrintJob(null);
                   }}
                   className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"

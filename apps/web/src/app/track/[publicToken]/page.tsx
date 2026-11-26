@@ -13,6 +13,7 @@ interface TrackedOrder {
   ticketNumber: number;
   orderStatus: string;
   paymentStatus: string;
+  holdReason?: string | null;
   totalAmountPaise: number;
   paidAmountPaise: number;
   remainingBalancePaise: number;
@@ -176,6 +177,15 @@ export default function TrackOrderPage() {
               </p>
             </div>
           </div>
+
+          {order.orderStatus === 'ON_HOLD' && (
+            <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 p-3.5 text-sm text-orange-900">
+              <p className="font-semibold">Your order is on hold</p>
+              <p className="mt-0.5 text-xs text-orange-800">
+                {order.holdReason || 'Please check with the shopkeeper at the counter.'}
+              </p>
+            </div>
+          )}
 
           <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1">

@@ -191,6 +191,24 @@ test('A.1-1c: Cross-tenant access denied across orders, documents, payments, and
   // Orders
   assert.equal((await apiJson(`/orders/shop/${tenantA.shop.id}`, { headers: authB })).status, 403);
   assert.equal(
+    (await apiJson(`/orders/${order.id}/skip`, { method: 'POST', headers: authB })).status,
+    403,
+  );
+  assert.equal(
+    (
+      await apiJson(`/orders/${order.id}/reorder`, {
+        method: 'POST',
+        headers: authB,
+        body: JSON.stringify({ direction: 'DOWN' }),
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await apiJson(`/orders/${order.id}/reprint`, { method: 'POST', headers: authB })).status,
+    403,
+  );
+  assert.equal(
     (
       await apiJson(`/orders/${order.id}/status`, {
         method: 'PATCH',
