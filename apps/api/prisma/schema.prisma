@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum StaffRole {
+  OWNER
+  OPERATOR
+  ADMIN
+}
+
+enum ShopStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum OrderStatus {
+  SUBMITTED
+  WAITING_IN_QUEUE
+  PROCESSING
+  PRINTING
+  READY_FOR_COLLECTION
+  COLLECTED
+  COMPLETED
+  ON_HOLD
+  FAILED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  REFUNDED
+  DISPUTED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  OTHER
+}
+
+enum ColourMode {
+  BW
+  COLOUR
+}
+
+enum DuplexMode {
+  SINGLE_SIDED
+  DOUBLE_SIDED
+}
+
+enum PaperSize {
+  A4
+  A3
+}
+
+enum Orientation {
+  PORTRAIT
+  LANDSCAPE
+}
+
+enum PrinterStatus {
+  ONLINE_IDLE
+  PRINTING
+  BUSY
+  OFFLINE
+  ERROR
+  UNKNOWN
+}
+
+enum PrintJobStatus {
+  NOT_STARTED
+  PRINTER_SELECTED
+  AWAITING_CONFIRMATION
+  SUBMITTED_TO_OS
+  SPOOLING
+  PRINTING
+  COMPLETED
+  FAILED
+  CANCELLED
+  UNKNOWN
+}
+
+enum CollectionStatus {
+  PENDING
+  READY
+  COLLECTED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  ownedShops       Shop[]            @relation("ShopOwner")
+  staffRoles       ShopStaff[]
+  payments         Payment[]         @relation("RecordedPayments")
+  collections      Collection[]      @relation("CollectedBy")
+  priceAdjustments PriceAdjustment[] @relation("AdjustedBy")
+  activityLogs     ActivityLog[]
+
+  @@map("users")
+}
+
+model Shop {
+  id                String     @id @default(cuid())
+  ownerId           String     @map("owner_id")
+  name              String
+  slug              String     @unique
+  address           String?
+  contact           String?
+  operatingHours    Json?      @map("operating_hours")
+  pricingConfig     Json       @map("pricing_config")
+  supportedServices Json?      @map("supported_services")
+  status            ShopStatus @default(ACTIVE)
+  lastTicketNumber  Int        @default(0) @map("last_ticket_number")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+
+  owner                User                  @relation("ShopOwner", fields: [ownerId], references: [id])
+  staff                ShopStaff[]
+  desktopInstallations DesktopInstallation[]
+  printers             Printer[]
+  orders               Order[]
+  activityLogs         ActivityLog[]
+
+  @@map("shops")
+}
+
+model ShopStaff {
+  id          String    @id @default(cuid())
+  shopId      String    @map("shop_id")
+  userId      String    @map("user_id")
+  role        StaffRole @default(OPERATOR)
+  permissions Json?
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, userId])
+  @@map("shop_staff")
+}
+
+model DesktopInstallation {
+  id               String    @id @default(cuid())
+  shopId           String    @map("shop_id")
+  installationId   String    @unique @map("installation_id")
+  deviceName       String    @map("device_name")
+  platform         String    @default("windows")
+  credentialsHash  String    @map("authentication_credentials_reference")
+  lastHeartbeat    DateTime? @map("last_heartbeat")
+  connectionStatus String    @default("DISCONNECTED") @map("connection_status")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  shop     Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  printers Printer[]
+
+  @@map("desktop_installations")
+}
+
+model Printer {
+  id                String        @id @default(cuid())
+  shopId            String        @map("shop_id")
+  installationId    String?       @map("installation_id")
+  printerName       String        @map("printer_name")
+  printerModel      String?       @map("printer_model")
+  driverInformation String?       @map("driver_information")
+  capabilities      Json?
+  connectionType    String?       @map("connection_type")
+  currentStatus     PrinterStatus @default(UNKNOWN) @map("current_status")
+  lastSeenAt        DateTime?     @map("last_seen_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  shop          Shop                   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  installation  DesktopInstallation?   @relation(fields: [installationId], references: [id])
+  statusHistory PrinterStatusHistory[]
+  printJobs     PrintJob[]
+
+  @@map("printers")
+}
+
+model PrinterStatusHistory {
+  id         String        @id @default(cuid())
+  printerId  String        @map("printer_id")
+  status     PrinterStatus
+  telemetry  Json?
+  recordedAt DateTime      @default(now()) @map("recorded_at")
+
+  printer Printer @relation(fields: [printerId], references: [id], onDelete: Cascade)
+
+  @@index([printerId, recordedAt])
+  @@map("printer_status_history")
+}
+
+model Order {
+  id                String        @id @default(cuid())
+  shopId            String        @map("shop_id")
+  orderCode         String        @unique @map("order_code")
+  publicToken       String        @unique @map("public_token")
+  idempotencyKey    String?       @map("idempotency_key")
+  ticketNumber      Int           @map("ticket_number")
+  customerReference String?       @map("customer_reference")
+  subtotal          Float
+  totalAmount       Float         @map("total_amount")
+  subtotalPaise     Int           @default(0) @map("subtotal_paise")
+  totalAmountPaise  Int           @default(0) @map("total_amount_paise")
+  orderStatus       OrderStatus   @default(WAITING_IN_QUEUE) @map("order_status")
+  paymentStatus     PaymentStatus @default(UNPAID) @map("payment_status")
+  queuePosition     Int           @map("queue_position")
+  notes             String?
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  shop             Shop              @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  documents        Document[]
+  printJobs        PrintJob[]
+  payments         Payment[]
+  priceAdjustments PriceAdjustment[]
+  collection       Collection?
+
+  @@unique([shopId, idempotencyKey])
+  @@index([shopId, orderStatus, queuePosition])
+  @@map("orders")
+}
+
+model Document {
+  id                 String      @id @default(cuid())
+  orderId            String?     @map("order_id")
+  shopId             String      @map("shop_id")
+  originalFilename   String      @map("original_filename")
+  storageKey         String      @map("storage_key")
+  mimeType           String      @map("mime_type")
+  pageCount          Int         @map("page_count")
+  fileSize           Int         @map("file_size")
+  colourMode         ColourMode  @default(BW) @map("colour_mode")
+  duplexMode         DuplexMode  @default(SINGLE_SIDED) @map("duplex_mode")
+  paperSize          PaperSize   @default(A4) @map("paper_size")
+  orientation        Orientation @default(PORTRAIT)
+  copies             Int         @default(1)
+  pageRange          String?     @map("page_range")
+  estimatedPrice     Float       @default(0) @map("estimated_price")
+  unitPricePaise     Int         @default(0) @map("unit_price_paise")
+  totalPricePaise    Int         @default(0) @map("total_price_paise")
+  pricingSnapshot    Json?       @map("pricing_snapshot")
+  retentionExpiresAt DateTime?   @map("retention_expires_at")
+  createdAt          DateTime    @default(now()) @map("created_at")
+
+  order     Order?     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  printJobs PrintJob[]
+
+  @@index([shopId, orderId])
+  @@map("documents")
+}
+
+model PriceAdjustment {
+  id                String   @id @default(cuid())
+  orderId           String   @map("order_id")
+  amountPaise       Int      @map("amount_paise")
+  reason            String
+  adjustedById      String   @map("adjusted_by")
+  visibleToCustomer Boolean  @default(true) @map("visible_to_customer")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  adjustedBy User  @relation("AdjustedBy", fields: [adjustedById], references: [id])
+
+  @@index([orderId, createdAt])
+  @@map("price_adjustments")
+}
+
+model PrintJob {
+  id          String         @id @default(cuid())
+  orderId     String         @map("order_id")
+  documentId  String         @map("document_id")
+  printerId   String?        @map("printer_id")
+  copies      Int            @default(1)
+  pageRange   String?        @map("page_range")
+  colourMode  ColourMode     @map("colour_mode")
+  duplexMode  DuplexMode     @map("duplex_mode")
+  paperSize   PaperSize      @map("paper_size")
+  printStatus PrintJobStatus @default(NOT_STARTED) @map("print_status")
+  submittedAt DateTime?      @map("submitted_at")
+  completedAt DateTime?      @map("completed_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  printer  Printer? @relation(fields: [printerId], references: [id])
+
+  @@map("print_jobs")
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  orderId       String        @map("order_id")
+  amount        Float
+  paymentMethod PaymentMethod @map("payment_method")
+  paymentStatus PaymentStatus @map("payment_status")
+  recordedById  String        @map("recorded_by")
+  recordedAt    DateTime      @default(now()) @map("recorded_at")
+  notes         String?
+
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  recordedBy User  @relation("RecordedPayments", fields: [recordedById], references: [id])
+
+  @@map("payments")
+}
+
+model Collection {
+  id                  String           @id @default(cuid())
+  orderId             String           @unique @map("order_id")
+  collectionStatus    CollectionStatus @default(PENDING) @map("collection_status")
+  collectionReference String           @map("collection_reference")
+  collectedById       String?          @map("collected_by")
+  collectedAt         DateTime?        @map("collected_at")
+
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  collectedBy User? @relation("CollectedBy", fields: [collectedById], references: [id])
+
+  @@map("collections")
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  shopId     String   @map("shop_id")
+  userId     String?  @map("user_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  shop Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([shopId, createdAt])
+  @@map("activity_logs")
+}
