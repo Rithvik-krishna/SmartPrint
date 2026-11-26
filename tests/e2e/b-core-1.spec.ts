@@ -106,12 +106,12 @@ test.describe('Milestone B-core part 1: Queue Tabs, Order Cards, Primary Actions
     // Resume -> Start printing -> Mark ready -> Collect & take payment -> terminal COMPLETED has no actions
     await card.getByRole('button', { name: 'Resume' }).click();
     await card.getByRole('button', { name: 'Start printing' }).click();
-    await card.getByRole('button', { name: 'Mark ready' }).click();
+    await page.getByRole('button', { name: 'Mark Order Ready for Collection' }).click();
 
     await page.getByRole('tab', { name: /Ready for collection \(1\)/ }).click();
     await card.getByRole('button', { name: 'Collect & take payment' }).click();
     await page.getByRole('button', { name: 'Confirm Payment' }).click();
-    await card.getByRole('button', { name: 'Confirm collection' }).click();
+    await page.getByRole('button', { name: 'Confirm Collection' }).click();
 
     await page.getByRole('tab', { name: /Completed today \(1\)/ }).click();
     await expect(card.getByText('COMPLETED')).toBeVisible();

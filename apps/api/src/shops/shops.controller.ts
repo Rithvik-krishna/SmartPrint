@@ -8,7 +8,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { IsObject, IsOptional, IsString } from 'class-validator';
+import { IsArray, IsBoolean, IsInt, IsObject, IsOptional, IsString } from 'class-validator';
 import { ShopPricingConfig } from '@smartprint/shared';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { ShopsService } from './shops.service';
@@ -39,6 +39,34 @@ class CreateShopDto {
   @IsOptional()
   @IsObject()
   supportedServices?: Record<string, boolean>;
+
+  @IsOptional()
+  @IsString()
+  upiId?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  customerUpiEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isOpen?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isPaused?: boolean;
+
+  @IsOptional()
+  @IsString()
+  pauseMessage?: string;
+
+  @IsOptional()
+  @IsInt()
+  secondsPerPage?: number;
+
+  @IsOptional()
+  @IsArray()
+  addonsConfig?: unknown[];
 }
 
 class UpdateShopDto {
@@ -69,6 +97,34 @@ class UpdateShopDto {
   @IsOptional()
   @IsObject()
   supportedServices?: Record<string, boolean>;
+
+  @IsOptional()
+  @IsString()
+  upiId?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  customerUpiEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isOpen?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isPaused?: boolean;
+
+  @IsOptional()
+  @IsString()
+  pauseMessage?: string;
+
+  @IsOptional()
+  @IsInt()
+  secondsPerPage?: number;
+
+  @IsOptional()
+  @IsArray()
+  addonsConfig?: unknown[];
 }
 
 @Controller('shops')
@@ -103,6 +159,15 @@ export class ShopsController {
     @Body() dto: UpdateShopDto,
   ) {
     return this.shopsService.updateShop(id, req.user.userId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get(':id/staff')
+  getStaff(
+    @Param('id') id: string,
+    @Req() req: { user: { userId: string } },
+  ) {
+    return this.shopsService.getShopStaff(id, req.user.userId);
   }
 
   @UseGuards(JwtAuthGuard)

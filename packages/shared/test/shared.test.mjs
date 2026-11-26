@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildUpiDeepLink,
   calculateDocumentPricePaise,
+  calculateOrderTotalsPaise,
   countSelectedPages,
   DEFAULT_SHOP_PRICING,
+  estimateWaitMinutes,
   getAllowedNextStatuses,
   isTerminalOrderStatus,
   isValidOrderTransition,
@@ -232,4 +235,53 @@ test('27. Shop slug validation rejects reserved words, short slugs, and invalid 
 
 test('28. suggestShopSlug normalizes arbitrary shop names', () => {
   assert.equal(suggestShopSlug('JK Stationary & Prints!'), 'jk-stationary-prints');
+});
+
+// 29-32: Volume tiers, minimum order surcharge, UPI deep link, wait ETA
+test('29. calculateOrderTotalsPaise applies highest matching volume tier discount', () => {
+  const pricing = {
+    ...DEFAULT_SHOP_PRICING,
+    volumeTiers: [
+      { minPages: 50, discountPercent: 10 },
+      { minPages: 100, discountPercent: 20 },
+    ],
+  };
+  // 120 pages * 200p = 24000p; 20% discount = 4800p -> 19200p
+  const res = calculateOrderTotalsPaise(24000, 120, pricing, 0);
+  assert.equal(res.subtotalPaise, 24000);
+  assert.equal(res.discountPaise, 4800);
+  assert.equal(res.minOrderSurchargePaise, 0);
+  assert.equal(res.totalAmountPaise, 19200);
+});
+
+test('30. calculateOrderTotalsPaise applies minimum order surcharge when below minOrderPaise', () => {
+  const pricing = {
+    ...DEFAULT_SHOP_PRICING,
+    minOrderPaise: 1000,
+  };
+  const res = calculateOrderTotalsPaise(400, 2, pricing, 200);
+  assert.equal(res.subtotalPaise, 600);
+  assert.equal(res.discountPaise, 0);
+  assert.equal(res.minOrderSurchargePaise, 400);
+  assert.equal(res.totalAmountPaise, 1000);
+});
+
+test('31. buildUpiDeepLink formats UPI payment URI in INR', () => {
+  const uri = buildUpiDeepLink({
+    upiId: 'jkshop@okicici',
+    shopName: 'JK Stationary',
+    amountPaise: 2550,
+    ticketNumber: 14,
+  });
+  assert.ok(uri.startsWith('upi://pay?'));
+  assert.ok(uri.includes('pa=jkshop%40okicici'));
+  assert.ok(uri.includes('am=25.50'));
+  assert.ok(uri.includes('cu=INR'));
+  assert.ok(uri.includes('SmartPrint+Ticket+%2314'));
+});
+
+test('32. estimateWaitMinutes computes ceil minutes with 0 floor', () => {
+  assert.equal(estimateWaitMinutes(0, 6), 0);
+  assert.equal(estimateWaitMinutes(5, 6), 1);
+  assert.equal(estimateWaitMinutes(25, 6), 3);
 });

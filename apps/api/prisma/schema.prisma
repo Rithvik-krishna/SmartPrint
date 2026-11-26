@@ -7,6 +7,12 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum PaymentEntryType {
+  PAYMENT
+  VOID
+  REFUND
+}
+
 enum StaffRole {
   OWNER
   OPERATOR
@@ -123,6 +129,13 @@ model Shop {
   operatingHours    Json?      @map("operating_hours")
   pricingConfig     Json       @map("pricing_config")
   supportedServices Json?      @map("supported_services")
+  upiId             String?    @map("upi_id")
+  customerUpiEnabled Boolean   @default(false) @map("customer_upi_enabled")
+  isOpen            Boolean    @default(true) @map("is_open")
+  isPaused          Boolean    @default(false) @map("is_paused")
+  pauseMessage      String?    @map("pause_message")
+  secondsPerPage    Int        @default(6) @map("seconds_per_page")
+  addonsConfig      Json?      @map("addons_config")
   status            ShopStatus @default(ACTIVE)
   lastTicketNumber  Int        @default(0) @map("last_ticket_number")
   createdAt         DateTime   @default(now()) @map("created_at")
@@ -212,6 +225,7 @@ model Order {
   idempotencyKey    String?       @map("idempotency_key")
   ticketNumber      Int           @map("ticket_number")
   customerReference String?       @map("customer_reference")
+  customerPhone     String?       @map("customer_phone")
   subtotal          Float
   totalAmount       Float         @map("total_amount")
   subtotalPaise     Int           @default(0) @map("subtotal_paise")
@@ -229,6 +243,7 @@ model Order {
   printJobs        PrintJob[]
   payments         Payment[]
   priceAdjustments PriceAdjustment[]
+  manualItems      OrderManualItem[]
   collection       Collection?
 
   @@unique([shopId, idempotencyKey])
@@ -255,6 +270,7 @@ model Document {
   unitPricePaise     Int         @default(0) @map("unit_price_paise")
   totalPricePaise    Int         @default(0) @map("total_price_paise")
   pricingSnapshot    Json?       @map("pricing_snapshot")
+  sortOrder          Int         @default(0) @map("sort_order")
   retentionExpiresAt DateTime?   @map("retention_expires_at")
   createdAt          DateTime    @default(now()) @map("created_at")
 
@@ -304,20 +320,37 @@ model PrintJob {
 }
 
 model Payment {
-  id            String        @id @default(cuid())
-  orderId       String        @map("order_id")
-  amount        Float
-  amountPaise   Int           @default(0) @map("amount_paise")
-  paymentMethod PaymentMethod @map("payment_method")
-  paymentStatus PaymentStatus @map("payment_status")
-  recordedById  String        @map("recorded_by")
-  recordedAt    DateTime      @default(now()) @map("recorded_at")
-  notes         String?
+  id               String           @id @default(cuid())
+  orderId          String           @map("order_id")
+  amount           Float
+  amountPaise      Int              @default(0) @map("amount_paise")
+  entryType        PaymentEntryType @default(PAYMENT) @map("entry_type")
+  relatedPaymentId String?          @map("related_payment_id")
+  paymentMethod    PaymentMethod    @map("payment_method")
+  paymentStatus    PaymentStatus    @map("payment_status")
+  recordedById     String           @map("recorded_by")
+  recordedAt       DateTime         @default(now()) @map("recorded_at")
+  notes            String?
 
   order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   recordedBy User  @relation("RecordedPayments", fields: [recordedById], references: [id])
 
   @@map("payments")
+}
+
+model OrderManualItem {
+  id             String   @id @default(cuid())
+  orderId        String   @map("order_id")
+  label          String
+  quantity       Int      @default(1)
+  unitPricePaise Int      @map("unit_price_paise")
+  totalPricePaise Int     @map("total_price_paise")
+  reason         String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_manual_items")
 }
 
 model Collection {

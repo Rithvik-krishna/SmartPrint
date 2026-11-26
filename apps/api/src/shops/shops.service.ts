@@ -8,6 +8,7 @@ import {
 import * as QRCode from 'qrcode';
 import {
   DEFAULT_SHOP_PRICING,
+  estimateWaitMinutes,
   ShopPricingConfig,
   validateShopSlug,
 } from '@smartprint/shared';
@@ -104,6 +105,13 @@ export class ShopsService {
         operatingHours: true,
         pricingConfig: true,
         supportedServices: true,
+        addonsConfig: true,
+        isOpen: true,
+        isPaused: true,
+        pauseMessage: true,
+        secondsPerPage: true,
+        customerUpiEnabled: true,
+        upiId: true,
         status: true,
       },
     });
@@ -112,7 +120,42 @@ export class ShopsService {
       throw new NotFoundException('Shop not found or inactive');
     }
 
-    return shop;
+    const activeDocs = await this.prisma.document.findMany({
+      where: {
+        shopId: shop.id,
+        order: {
+          orderStatus: { in: ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING'] },
+        },
+      },
+      select: { pageCount: true, copies: true },
+    });
+
+    const pagesAhead = activeDocs.reduce(
+      (sum, d) => sum + d.pageCount * Math.max(1, d.copies),
+      0,
+    );
+    const estimatedWaitMinutes = estimateWaitMinutes(pagesAhead, shop.secondsPerPage);
+
+    return {
+      id: shop.id,
+      name: shop.name,
+      slug: shop.slug,
+      address: shop.address,
+      contact: shop.contact,
+      operatingHours: shop.operatingHours,
+      pricingConfig: shop.pricingConfig,
+      supportedServices: shop.supportedServices,
+      addonsConfig: shop.addonsConfig,
+      isOpen: shop.isOpen,
+      isPaused: shop.isPaused,
+      pauseMessage: shop.pauseMessage,
+      secondsPerPage: shop.secondsPerPage,
+      customerUpiEnabled: shop.customerUpiEnabled,
+      upiId: shop.customerUpiEnabled ? shop.upiId : null,
+      pagesAhead,
+      estimatedWaitMinutes,
+      status: shop.status,
+    };
   }
 
   async updateShop(
@@ -126,6 +169,13 @@ export class ShopsService {
       operatingHours?: Record<string, string>;
       pricingConfig?: ShopPricingConfig;
       supportedServices?: Record<string, boolean>;
+      upiId?: string | null;
+      customerUpiEnabled?: boolean;
+      isOpen?: boolean;
+      isPaused?: boolean;
+      pauseMessage?: string | null;
+      secondsPerPage?: number;
+      addonsConfig?: unknown;
     },
   ) {
     const existing = await this.assertShopAccess(shopId, userId);
@@ -157,6 +207,17 @@ export class ShopsService {
         ...(data.supportedServices !== undefined && {
           supportedServices: data.supportedServices,
         }),
+        ...(data.upiId !== undefined && { upiId: data.upiId }),
+        ...(data.customerUpiEnabled !== undefined && {
+          customerUpiEnabled: data.customerUpiEnabled,
+        }),
+        ...(data.isOpen !== undefined && { isOpen: data.isOpen }),
+        ...(data.isPaused !== undefined && { isPaused: data.isPaused }),
+        ...(data.pauseMessage !== undefined && { pauseMessage: data.pauseMessage }),
+        ...(data.secondsPerPage !== undefined && {
+          secondsPerPage: Math.max(1, Math.floor(data.secondsPerPage)),
+        }),
+        ...(data.addonsConfig !== undefined && { addonsConfig: data.addonsConfig as object }),
       },
     });
 
@@ -183,7 +244,7 @@ export class ShopsService {
       process.env.WEB_URL ||
       'http://localhost:3000'
     ).replace(/\/$/, '');
-    const storefrontUrl = `${baseUrl}/shop/${shop.slug}`;
+    const storefrontUrl = `${baseUrl}/shop/${shop.slug}?src=qr`;
     const qrDataUrl = await QRCode.toDataURL(storefrontUrl, {
       width: 512,
       margin: 2,
@@ -196,6 +257,16 @@ export class ShopsService {
       storefrontUrl,
       qrDataUrl,
     };
+  }
+
+  async getShopStaff(shopId: string, userId: string) {
+    await this.assertShopAccess(shopId, userId);
+    return this.prisma.shopStaff.findMany({
+      where: { shopId },
+      include: {
+        user: { select: { id: true, name: true, email: true, phone: true } },
+      },
+    });
   }
 
   async addStaffMember(

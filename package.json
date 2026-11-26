@@ -13,7 +13,7 @@
     "lint": "eslint packages/shared/src apps/api/src apps/web/src",
     "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
     "test:unit": "npm test --workspace=packages/shared",
-    "test:api": "node --env-file=apps/api/.env --test tests/api/milestone-a1.test.mjs",
+    "test:api": "node --env-file=apps/api/.env --test tests/api/milestone-a1.test.mjs tests/api/milestone-b-c.test.mjs",
     "test:pg": "node --test tests/api/real-postgres-gate.test.mjs",
     "test:e2e": "playwright test",
     "verify": "npm run lint && npm run typecheck && npm run test:unit && npm run test:api && npm run build",

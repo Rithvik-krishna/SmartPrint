@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { io } from 'socket.io-client';
+import QRCode from 'qrcode';
 import {
   Printer,
   QrCode,
@@ -19,14 +20,21 @@ import {
   Clock,
   Undo2,
   StickyNote,
+  Search,
+  Volume2,
+  VolumeX,
+  Bell,
+  BarChart3,
+  X,
+  ScanLine,
+  AlertTriangle,
 } from 'lucide-react';
 import {
-  DEFAULT_SHOP_PRICING,
+  buildUpiDeepLink,
   getAllowedNextStatuses,
   isTerminalOrderStatus,
   OrderStatus,
   paiseToRupees,
-  PricingPolicy,
   rupeesToPaise,
   ShopPricingConfig,
   suggestShopSlug,
@@ -43,6 +51,11 @@ interface Shop {
   name: string;
   slug: string;
   address?: string;
+  contact?: string;
+  upiId?: string | null;
+  isOpen?: boolean;
+  isPaused?: boolean;
+  pauseMessage?: string | null;
   pricingConfig?: ShopPricingConfig;
 }
 
@@ -60,11 +73,21 @@ interface OrderDoc {
   totalPricePaise: number;
 }
 
+interface PaymentRow {
+  id: string;
+  amountPaise: number;
+  entryType?: string;
+  paymentMethod: string;
+  notes?: string;
+  recordedAt: string;
+}
+
 interface OrderItem {
   id: string;
   orderCode: string;
   ticketNumber: number;
   customerReference?: string;
+  customerPhone?: string | null;
   totalAmountPaise: number;
   orderStatus: string;
   paymentStatus: string;
@@ -73,7 +96,14 @@ interface OrderItem {
   holdReason?: string | null;
   createdAt: string;
   documents: OrderDoc[];
-  payments: { amountPaise: number; paymentMethod: string }[];
+  manualItems?: {
+    id: string;
+    label: string;
+    quantity: number;
+    totalPricePaise: number;
+  }[];
+  payments: PaymentRow[];
+  printJobs?: { id: string; documentId: string; printStatus: string }[];
 }
 
 interface DashboardStats {
@@ -96,7 +126,7 @@ interface PaginationInfo {
 const EMPTY_STATE_BY_VIEW: Record<QueueView, { title: string; subtitle: string }> = {
   active: {
     title: 'No active orders in the queue',
-    subtitle: 'Share your Shop QR code so customers can upload documents and get in line.',
+    subtitle: 'Print your QR poster and put it on the counter so customers can send files.',
   },
   ready: {
     title: 'No orders waiting for collection',
@@ -115,6 +145,27 @@ const EMPTY_STATE_BY_VIEW: Record<QueueView, { title: string; subtitle: string }
     subtitle: 'Print your shop QR poster and place it at the counter to start receiving orders.',
   },
 };
+
+function playBeep() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.25);
+  } catch {
+    // ignore audio restrictions
+  }
+}
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -141,6 +192,18 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  // B8: Live status, sound, notifications, 5s new card highlight
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [highlightedIds, setHighlightedIds] = useState<Set<string>>(new Set());
+
+  // B7: Global quick find & QR scan
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<OrderItem[] | null>(null);
+  const [showQrScanner, setShowQrScanner] = useState(false);
+  const [scanTicketInput, setScanTicketInput] = useState('');
+
   // Secondary menu state
   const [openMenuOrderId, setOpenMenuOrderId] = useState<string | null>(null);
 
@@ -151,16 +214,17 @@ export default function DashboardPage() {
   const [shopAddress, setShopAddress] = useState('');
   const [slugError, setSlugError] = useState<string | null>(null);
 
-  // QR modal state
-  const [qrModal, setQrModal] = useState<{
-    storefrontUrl: string;
-    qrDataUrl: string;
-  } | null>(null);
-
-  // Payment modal state
-  const [paymentOrder, setPaymentOrder] = useState<OrderItem | null>(null);
+  // B5 + B6: Collect & Pay Modal
+  const [collectOrder, setCollectOrder] = useState<OrderItem | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState<'CASH' | 'UPI' | 'OTHER'>('CASH');
+  const [cashTendered, setCashTendered] = useState('');
+  const [upiQrDataUrl, setUpiQrDataUrl] = useState<string | null>(null);
+  const [upiVerified, setUpiVerified] = useState(false);
+  const [showCorrectionForm, setShowCorrectionForm] = useState(false);
+  const [corrType, setCorrType] = useState<'VOID' | 'REFUND'>('VOID');
+  const [corrAmount, setCorrAmount] = useState('');
+  const [corrReason, setCorrReason] = useState('');
 
   // Hold modal state
   const [holdOrder, setHoldOrder] = useState<OrderItem | null>(null);
@@ -172,20 +236,26 @@ export default function DashboardPage() {
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustError, setAdjustError] = useState<string | null>(null);
 
-  // Pricing modal state
-  const [showPricingModal, setShowPricingModal] = useState(false);
-  const [pricingForm, setPricingForm] = useState<ShopPricingConfig>(DEFAULT_SHOP_PRICING);
-  const [savingPricing, setSavingPricing] = useState(false);
-
-  // Print job modal state
-  const [activePrintJob, setActivePrintJob] = useState<{
-    order: OrderItem;
-    doc: OrderDoc;
-    blobUrl: string;
-  } | null>(null);
+  // B4: Print Assistant side panel
+  const [printAssistantOrder, setPrintAssistantOrder] = useState<OrderItem | null>(null);
   const [loadingPrintDocId, setLoadingPrintDocId] = useState<string | null>(null);
 
-  // 10-second Undo toast for non-financial status changes
+  // B9: Walk-in Order Modal
+  const [showWalkIn, setShowWalkIn] = useState(false);
+  const [walkInName, setWalkInName] = useState('');
+  const [walkInPhone, setWalkInPhone] = useState('');
+  const [walkInLabel, setWalkInLabel] = useState('Lamination');
+  const [walkInQty, setWalkInQty] = useState('1');
+  const [walkInPrice, setWalkInPrice] = useState('30');
+  const [walkInReason, setWalkInReason] = useState('Counter walk-in service');
+  const [walkInFileDocIds, setWalkInFileDocIds] = useState<
+    { documentId: string; filename: string }[]
+  >([]);
+
+  // D1: Onboarding checklist dismiss
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+
+  // 10-second Undo toast
   const [undoToast, setUndoToast] = useState<{
     orderId: string;
     ticketNumber: number;
@@ -194,8 +264,31 @@ export default function DashboardPage() {
   const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    try {
+      setSoundEnabled(localStorage.getItem('smartprint_sound') !== 'off');
+      setOnboardingDismissed(
+        localStorage.getItem('smartprint_onboarding_dismissed') === '1',
+      );
+    } catch {
+      // ignore
+    }
+
     const interval = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(interval);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === '/' &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA'
+      ) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   const loadQueue = useCallback(
@@ -214,6 +307,13 @@ export default function DashboardPage() {
     [queueView, page],
   );
 
+  // B8: Tab title badge
+  useEffect(() => {
+    const activeCount = counts.active || 0;
+    document.title =
+      activeCount > 0 ? `(${activeCount}) SmartPrint` : 'SmartPrint Dashboard';
+  }, [counts.active]);
+
   useEffect(() => {
     const token = getAuthToken();
     if (!token) {
@@ -229,8 +329,11 @@ export default function DashboardPage() {
         setCurrentUserId(me.id);
         setShops(myShops);
         if (myShops.length > 0) {
-          setActiveShop(myShops[0]);
-          return loadQueue(myShops[0].id, 'active', 1);
+          const savedId = localStorage.getItem('smartprint_active_shop_id');
+          const chosen = myShops.find((s) => s.id === savedId) || myShops[0];
+          setActiveShop(chosen);
+          localStorage.setItem('smartprint_active_shop_id', chosen.id);
+          return loadQueue(chosen.id, 'active', 1);
         } else {
           setShowCreateShop(true);
         }
@@ -248,14 +351,47 @@ export default function DashboardPage() {
       transports: ['websocket', 'polling'],
       auth: { token: getAuthToken() },
     });
-    socket.emit('join-shop', { shopId: activeShop.id });
-    socket.on('order:created', () => loadQueue(activeShop.id, queueView, page));
+
+    socket.on('connect', () => {
+      setSocketConnected(true);
+      socket.emit('join-shop', { shopId: activeShop.id });
+    });
+    socket.on('disconnect', () => setSocketConnected(false));
+
+    socket.on('order:created', (newOrder: OrderItem) => {
+      if (soundEnabled) playBeep();
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(`New Print Order #${newOrder?.ticketNumber || ''}`, {
+          body: newOrder?.customerReference || 'Customer submitted documents',
+        });
+      }
+      if (newOrder?.id) {
+        setHighlightedIds((prev) => new Set(prev).add(newOrder.id));
+        setTimeout(() => {
+          setHighlightedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(newOrder.id);
+            return next;
+          });
+        }, 5000);
+      }
+      loadQueue(activeShop.id, queueView, page);
+    });
+
     socket.on('order:updated', () => loadQueue(activeShop.id, queueView, page));
 
+    // Polling fallback if socket drops
+    const poll = setInterval(() => {
+      if (!socket.connected) {
+        loadQueue(activeShop.id, queueView, page);
+      }
+    }, 10_000);
+
     return () => {
+      clearInterval(poll);
       socket.disconnect();
     };
-  }, [activeShop, queueView, page, loadQueue]);
+  }, [activeShop, queueView, page, soundEnabled, loadQueue]);
 
   const showUndoToast = (order: OrderItem, newStatus: string) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
@@ -271,6 +407,9 @@ export default function DashboardPage() {
 
   const handleRevertStatus = async () => {
     if (!undoToast || !activeShop) return;
+    if (printAssistantOrder?.id === undoToast.orderId) {
+      setPrintAssistantOrder(null);
+    }
     await apiFetch(`/orders/${undoToast.orderId}/revert-status`, {
       method: 'POST',
     });
@@ -286,6 +425,45 @@ export default function DashboardPage() {
     if (activeShop) {
       await loadQueue(activeShop.id, nextView, 1);
     }
+  };
+
+  const handleSwitchShop = async (shopId: string) => {
+    const found = shops.find((s) => s.id === shopId);
+    if (!found) return;
+    setActiveShop(found);
+    localStorage.setItem('smartprint_active_shop_id', found.id);
+    setSearchResults(null);
+    await loadQueue(found.id, queueView, 1);
+  };
+
+  const handleToggleShopOpen = async () => {
+    if (!activeShop) return;
+    const updated = await apiFetch<Shop>(`/shops/${activeShop.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isOpen: !(activeShop.isOpen !== false) }),
+    });
+    setActiveShop(updated);
+    setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+  };
+
+  const handleToggleShopPause = async () => {
+    if (!activeShop) return;
+    const nextPaused = !activeShop.isPaused;
+    let msg = activeShop.pauseMessage || '';
+    if (nextPaused) {
+      const entered = window.prompt(
+        'Optional pause message for customers:',
+        msg || 'Temporarily paused. Back in 10 minutes.',
+      );
+      if (entered === null) return;
+      msg = entered;
+    }
+    const updated = await apiFetch<Shop>(`/shops/${activeShop.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isPaused: nextPaused, pauseMessage: msg }),
+    });
+    setActiveShop(updated);
+    setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   };
 
   const handleCreateShop = async (e: React.FormEvent) => {
@@ -307,19 +485,12 @@ export default function DashboardPage() {
       });
       setShops((prev) => [created, ...prev]);
       setActiveShop(created);
+      localStorage.setItem('smartprint_active_shop_id', created.id);
       setShowCreateShop(false);
       await loadQueue(created.id, 'active', 1);
     } catch (err) {
       setSlugError(err instanceof Error ? err.message : 'Failed to create shop');
     }
-  };
-
-  const openQrCode = async () => {
-    if (!activeShop) return;
-    const data = await apiFetch<{ storefrontUrl: string; qrDataUrl: string }>(
-      `/shops/${activeShop.id}/qrcode`,
-    );
-    setQrModal(data);
   };
 
   const updateOrderStatus = async (
@@ -363,9 +534,7 @@ export default function DashboardPage() {
       method: 'POST',
       body: JSON.stringify({ reason: 'Operator reprint from queue' }),
     });
-    if (order.documents.length > 0) {
-      await handlePrintDocument(order, order.documents[0]);
-    }
+    setPrintAssistantOrder(order);
   };
 
   const handleAdjustPriceSubmit = async (e: React.FormEvent) => {
@@ -399,48 +568,6 @@ export default function DashboardPage() {
     window.open(`${API_URL}${signed.url}`, '_blank', 'noopener,noreferrer');
   };
 
-  const submitPayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!paymentOrder || !activeShop) return;
-    await apiFetch(`/orders/${paymentOrder.id}/payments`, {
-      method: 'POST',
-      body: JSON.stringify({
-        amountPaise: rupeesToPaise(parseFloat(payAmount)),
-        paymentMethod: payMethod,
-      }),
-    });
-    setPaymentOrder(null);
-    setPayAmount('');
-    await loadQueue(activeShop.id, queueView, page);
-  };
-
-  const openPricingModal = () => {
-    if (!activeShop) return;
-    const current = activeShop.pricingConfig || DEFAULT_SHOP_PRICING;
-    setPricingForm({
-      policy: current.policy || 'PER_PAGE_SIDE',
-      rates: { ...DEFAULT_SHOP_PRICING.rates, ...(current.rates || {}) },
-    });
-    setShowPricingModal(true);
-  };
-
-  const handleSavePricing = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeShop) return;
-    setSavingPricing(true);
-    try {
-      const updated = await apiFetch<Shop>(`/shops/${activeShop.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ pricingConfig: pricingForm }),
-      });
-      setActiveShop(updated);
-      setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-      setShowPricingModal(false);
-    } finally {
-      setSavingPricing(false);
-    }
-  };
-
   const launchPrintWindow = (doc: OrderDoc, blobUrl: string) => {
     const paper = doc.paperSize === 'A3' ? 'A3' : 'A4';
     const orient = doc.orientation === 'LANDSCAPE' ? 'landscape' : 'portrait';
@@ -463,28 +590,14 @@ export default function DashboardPage() {
     @page { size: ${paper} ${orient}; margin: 0; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f1f5f9; }
-    .toolbar {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 12px; padding: 12px 16px; background: #0f172a; color: #fff;
-      font-size: 13px;
-    }
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: #0f172a; color: #fff; font-size: 13px; }
     .badges { display: flex; flex-wrap: wrap; gap: 8px; }
-    .badge {
-      background: #1e293b; border: 1px solid #334155; padding: 4px 10px;
-      border-radius: 9999px; font-weight: 600;
-    }
-    .btn {
-      background: #4f46e5; color: #fff; border: none; padding: 8px 16px;
-      border-radius: 8px; font-weight: 600; cursor: pointer;
-    }
+    .badge { background: #1e293b; border: 1px solid #334155; padding: 4px 10px; border-radius: 9999px; font-weight: 600; }
+    .btn { background: #4f46e5; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
     .content { width: 100%; height: calc(100vh - 54px); display: flex; justify-content: center; align-items: center; }
     iframe { width: 100%; height: 100%; border: none; background: #fff; }
     img { max-width: 100%; max-height: 100%; object-fit: contain; }
-    @media print {
-      .no-print { display: none !important; }
-      body { background: #fff; }
-      .content { height: 100vh; }
-    }
+    @media print { .no-print { display: none !important; } body { background: #fff; } .content { height: 100vh; } }
   </style>
 </head>
 <body>
@@ -499,28 +612,17 @@ export default function DashboardPage() {
     <button class="btn" onclick="triggerPrint()">Open Print Dialog</button>
   </div>
   <div class="content">
-    ${
-      isPdf
-        ? `<iframe id="pdfFrame" src="${blobUrl}"></iframe>`
-        : `<img id="imgDoc" src="${blobUrl}" />`
-    }
+    ${isPdf ? `<iframe id="pdfFrame" src="${blobUrl}"></iframe>` : `<img id="imgDoc" src="${blobUrl}" />`}
   </div>
   <script>
     function triggerPrint() {
       var frame = document.getElementById('pdfFrame');
       if (frame && frame.contentWindow) {
-        try {
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-          return;
-        } catch (e) {}
+        try { frame.contentWindow.focus(); frame.contentWindow.print(); return; } catch (e) {}
       }
-      window.focus();
-      window.print();
+      window.focus(); window.print();
     }
-    window.addEventListener('load', function() {
-      setTimeout(triggerPrint, 450);
-    });
+    window.addEventListener('load', function() { setTimeout(triggerPrint, 450); });
   </script>
 </body>
 </html>`;
@@ -530,7 +632,7 @@ export default function DashboardPage() {
     printWin.document.close();
   };
 
-  const handlePrintDocument = async (order: OrderItem, doc: OrderDoc) => {
+  const handleOpenFileToPrint = async (doc: OrderDoc) => {
     setLoadingPrintDocId(doc.id);
     try {
       const signed = await apiFetch<{ url: string }>(`/documents/${doc.id}/signed-url`);
@@ -538,11 +640,162 @@ export default function DashboardPage() {
       if (!res.ok) return;
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
-      setActivePrintJob({ order, doc, blobUrl });
       launchPrintWindow(doc, blobUrl);
     } finally {
       setLoadingPrintDocId(null);
     }
+  };
+
+  const handleRecordPrintJob = async (
+    order: OrderItem,
+    docId: string,
+    printStatus: 'COMPLETED' | 'FAILED',
+  ) => {
+    if (!activeShop) return;
+    const updated = await apiFetch<OrderItem>(`/orders/${order.id}/print-jobs`, {
+      method: 'POST',
+      body: JSON.stringify({ documentId: docId, printStatus }),
+    });
+    if (updated?.id) {
+      setPrintAssistantOrder(updated);
+    }
+    await loadQueue(activeShop.id, queueView, page);
+  };
+
+  const openCollectModal = (order: OrderItem) => {
+    const paidPaise = order.payments.reduce((s, p) => s + p.amountPaise, 0);
+    const balancePaise = Math.max(0, order.totalAmountPaise - paidPaise);
+    setCollectOrder(order);
+    setPayAmount(paiseToRupees(balancePaise).toFixed(2));
+    setPayMethod('CASH');
+    setCashTendered('');
+    setUpiQrDataUrl(null);
+    setUpiVerified(false);
+    setShowCorrectionForm(false);
+  };
+
+  const handleShowUpiQr = async () => {
+    if (!collectOrder || !activeShop?.upiId) return;
+    const amountPaise = rupeesToPaise(parseFloat(payAmount || '0'));
+    if (amountPaise <= 0) return;
+    const link = buildUpiDeepLink({
+      upiId: activeShop.upiId,
+      shopName: activeShop.name,
+      amountPaise,
+      ticketNumber: collectOrder.ticketNumber,
+    });
+    const qr = await QRCode.toDataURL(link, { width: 220, margin: 1 });
+    setUpiQrDataUrl(qr);
+  };
+
+  const submitPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!collectOrder || !activeShop) return;
+    if (payMethod === 'UPI' && !upiVerified) return;
+    const updated = await apiFetch<OrderItem>(`/orders/${collectOrder.id}/payments`, {
+      method: 'POST',
+      body: JSON.stringify({
+        amountPaise: rupeesToPaise(parseFloat(payAmount)),
+        paymentMethod: payMethod,
+      }),
+    });
+    setCollectOrder(updated);
+    const paidPaise = updated.payments.reduce((s, p) => s + p.amountPaise, 0);
+    const balancePaise = Math.max(0, updated.totalAmountPaise - paidPaise);
+    setPayAmount(paiseToRupees(balancePaise).toFixed(2));
+    setUpiQrDataUrl(null);
+    setUpiVerified(false);
+    await loadQueue(activeShop.id, queueView, page);
+  };
+
+  const submitCorrection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!collectOrder || !activeShop) return;
+    const updated = await apiFetch<OrderItem>(
+      `/orders/${collectOrder.id}/payments/correction`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          entryType: corrType,
+          amountPaise: rupeesToPaise(parseFloat(corrAmount)),
+          paymentMethod: payMethod,
+          reason: corrReason.trim(),
+        }),
+      },
+    );
+    setCollectOrder(updated);
+    setShowCorrectionForm(false);
+    setCorrAmount('');
+    setCorrReason('');
+    await loadQueue(activeShop.id, queueView, page);
+  };
+
+  const handleQuickSearch = async (q: string) => {
+    if (!activeShop) return;
+    if (!q.trim()) {
+      setSearchResults(null);
+      return;
+    }
+    const matches = await apiFetch<OrderItem[]>(
+      `/orders/shop/${activeShop.id}/lookup?q=${encodeURIComponent(q.trim())}`,
+    );
+    setSearchResults(matches);
+    return matches;
+  };
+
+  const handleWalkInUpload = async (files: FileList | null) => {
+    if (!files || !activeShop) return;
+    for (const f of Array.from(files)) {
+      const fd = new FormData();
+      fd.append('file', f);
+      const res = await fetch(`${API_URL}/documents/upload/${activeShop.id}`, {
+        method: 'POST',
+        body: fd,
+      });
+      if (res.ok) {
+        const doc = await res.json();
+        setWalkInFileDocIds((prev) => [
+          ...prev,
+          { documentId: doc.id, filename: doc.originalFilename },
+        ]);
+      }
+    }
+  };
+
+  const submitWalkInOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeShop) return;
+    await apiFetch('/orders/walk-in', {
+      method: 'POST',
+      body: JSON.stringify({
+        shopId: activeShop.id,
+        customerReference: walkInName.trim() || undefined,
+        customerPhone: walkInPhone.trim() || undefined,
+        items: walkInFileDocIds.map((d) => ({
+          documentId: d.documentId,
+          colourMode: 'BW',
+          duplexMode: 'SINGLE_SIDED',
+          paperSize: 'A4',
+          orientation: 'PORTRAIT',
+          copies: 1,
+        })),
+        manualItems: walkInLabel.trim()
+          ? [
+              {
+                label: walkInLabel.trim(),
+                quantity: Math.max(1, parseInt(walkInQty || '1', 10)),
+                unitPricePaise: rupeesToPaise(parseFloat(walkInPrice || '0')),
+                reason: walkInReason.trim() || 'Walk-in service',
+              },
+            ]
+          : undefined,
+      }),
+    });
+    setShowWalkIn(false);
+    setWalkInName('');
+    setWalkInPhone('');
+    setWalkInFileDocIds([]);
+    await loadQueue(activeShop.id, queueView, 1);
   };
 
   if (loading) {
@@ -561,72 +814,297 @@ export default function DashboardPage() {
   const isShopOwner = Boolean(activeShop && currentUserId === activeShop.ownerId);
   const emptyState = EMPTY_STATE_BY_VIEW[queueView];
 
+  // D1: Onboarding checklist progress
+  const onboardingSteps = activeShop
+    ? [
+        { label: 'Shop details & address', done: Boolean(activeShop.address), href: '/dashboard/settings' },
+        { label: 'Review print pricing', done: Boolean(activeShop.pricingConfig), href: '/dashboard/pricing' },
+        { label: 'Add UPI ID (optional)', done: Boolean(activeShop.upiId), href: '/dashboard/settings' },
+        { label: 'Print QR poster', done: counts.all > 0, href: '/dashboard/qr' },
+        { label: 'Receive first / test order', done: counts.all > 0, href: `/shop/${activeShop.slug}` },
+      ]
+    : [];
+  const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
+
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Top Bar */}
+      {/* Top Bar (B8, B10, B11) */}
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
               <Printer className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-900">
-                {activeShop ? activeShop.name : 'SmartPrint Dashboard'}
-              </h1>
-              {activeShop && (
-                <Link
-                  href={`/shop/${activeShop.slug}`}
-                  target="_blank"
-                  className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:underline"
+              {shops.length > 1 && activeShop ? (
+                <select
+                  aria-label="Switch shop"
+                  value={activeShop.id}
+                  onChange={(e) => handleSwitchShop(e.target.value)}
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm font-bold text-slate-900"
                 >
-                  /shop/{activeShop.slug} <ExternalLink className="h-3 w-3" />
-                </Link>
+                  {shops.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <h1 className="text-base font-bold text-slate-900">
+                  {activeShop ? activeShop.name : 'SmartPrint Dashboard'}
+                </h1>
               )}
+              <div className="mt-0.5 flex items-center gap-2 text-xs">
+                {activeShop && (
+                  <Link
+                    href={`/shop/${activeShop.slug}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                  >
+                    /shop/{activeShop.slug} <ExternalLink className="h-3 w-3" />
+                  </Link>
+                )}
+                <span
+                  className={`inline-flex items-center gap-1 font-medium ${
+                    socketConnected ? 'text-emerald-600' : 'text-amber-600'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      socketConnected ? 'bg-emerald-500' : 'bg-amber-500'
+                    }`}
+                  />
+                  {socketConnected ? 'Live' : 'Reconnecting'}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {activeShop && (
               <>
                 <button
                   type="button"
-                  onClick={openPricingModal}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  onClick={handleToggleShopOpen}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                    activeShop.isOpen !== false
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-red-50 text-red-700 border border-red-200'
+                  }`}
                 >
-                  <Settings className="h-4 w-4" /> Pricing
+                  {activeShop.isOpen !== false ? 'Shop Open' : 'Shop Closed'}
                 </button>
                 <button
                   type="button"
-                  onClick={openQrCode}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  onClick={handleToggleShopPause}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold border ${
+                    activeShop.isPaused
+                      ? 'bg-amber-100 text-amber-900 border-amber-300'
+                      : 'bg-white text-slate-600 border-slate-300'
+                  }`}
                 >
-                  <QrCode className="h-4 w-4" /> Shop QR
+                  {activeShop.isPaused ? 'Paused (Resume)' : 'Pause Orders'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowWalkIn(true)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                >
+                  <Plus className="h-3.5 w-3.5" /> New walk-in order
+                </button>
+                <Link
+                  href="/dashboard/summary"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <BarChart3 className="h-3.5 w-3.5" /> Summary
+                </Link>
+                <Link
+                  href="/dashboard/pricing"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Pricing
+                </Link>
+                <Link
+                  href="/dashboard/qr"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <QrCode className="h-3.5 w-3.5" /> QR
+                </Link>
+                <Link
+                  href="/dashboard/settings"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  <Settings className="h-3.5 w-3.5" /> Settings
+                </Link>
               </>
             )}
+
             <button
               type="button"
-              onClick={() => setShowCreateShop(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              aria-label="Toggle sound alerts"
+              onClick={() => {
+                const next = !soundEnabled;
+                setSoundEnabled(next);
+                try {
+                  localStorage.setItem('smartprint_sound', next ? 'on' : 'off');
+                } catch {
+                  // ignore
+                }
+              }}
+              className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
             >
-              <Plus className="h-4 w-4" /> New Shop
+              {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
+
+            <button
+              type="button"
+              aria-label="Enable browser notifications"
+              onClick={() => {
+                if (typeof Notification !== 'undefined') Notification.requestPermission();
+              }}
+              className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+            >
+              <Bell className="h-4 w-4" />
+            </button>
+
             <button
               type="button"
               onClick={() => {
                 setAuthToken(null);
                 router.push('/login');
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
             >
-              <LogOut className="h-4 w-4" /> Logout
+              <LogOut className="h-3.5 w-3.5" /> Logout
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 space-y-6">
+      <main className="mx-auto max-w-7xl px-4 py-5 space-y-5">
+        {/* D1: First-login Onboarding Checklist */}
+        {activeShop && !onboardingDismissed && onboardingDoneCount < onboardingSteps.length && (
+          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-bold text-indigo-950">
+                Shop Setup Checklist ({onboardingDoneCount}/{onboardingSteps.length})
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnboardingDismissed(true);
+                  localStorage.setItem('smartprint_onboarding_dismissed', '1');
+                }}
+                className="text-xs font-medium text-indigo-700 hover:underline"
+              >
+                Dismiss
+              </button>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {onboardingSteps.map((st) => (
+                <Link
+                  key={st.label}
+                  href={st.href}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                    st.done
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-50'
+                  }`}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" /> {st.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* B7: Global Quick Find & QR Scan */}
+        {activeShop && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const matches = await handleQuickSearch(searchQuery);
+              if (matches && matches.length === 1) {
+                openCollectModal(matches[0]);
+              }
+            }}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (!e.target.value.trim()) setSearchResults(null);
+                }}
+                placeholder='Quick find by ticket #, name, or phone (press "/")'
+                className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              Find
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowQrScanner(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ScanLine className="h-4 w-4" /> Scan QR / Ticket
+            </button>
+            {searchResults && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSearchResults(null);
+                }}
+                className="text-xs font-medium text-indigo-600 hover:underline"
+              >
+                Clear ({searchResults.length} found)
+              </button>
+            )}
+          </form>
+        )}
+
+        {/* Search Results Dropdown */}
+        {searchResults && (
+          <div className="rounded-xl border border-indigo-200 bg-white p-4 shadow-sm">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Quick Find Results ({searchResults.length})
+            </h3>
+            {searchResults.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-500">No matching orders found.</p>
+            ) : (
+              <div className="mt-2 divide-y divide-slate-100">
+                {searchResults.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between py-2 text-sm"
+                  >
+                    <div>
+                      <strong>#{m.ticketNumber}</strong> • {m.customerReference} •{' '}
+                      <span className="text-xs text-slate-500">{m.orderStatus}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openCollectModal(m)}
+                      className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      Open Collect &amp; Pay
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Clickable Stats Overview */}
         {stats && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
@@ -721,8 +1199,8 @@ export default function DashboardPage() {
               {orders.map((order, idx) => {
                 const paidPaise = order.payments.reduce((s, p) => s + p.amountPaise, 0);
                 const balancePaise = Math.max(0, order.totalAmountPaise - paidPaise);
-                const balance = paiseToRupees(balancePaise);
                 const isNext = order.id === nextEligibleId;
+                const isHighlighted = highlightedIds.has(order.id);
                 const allowedNext = getAllowedNextStatuses(
                   order.orderStatus as OrderStatus,
                 );
@@ -741,7 +1219,6 @@ export default function DashboardPage() {
                       ? 'bg-amber-100 text-amber-800'
                       : 'bg-slate-100 text-slate-600';
 
-                // Primary action per state (one primary button)
                 let primaryAction: {
                   label: string;
                   onClick: () => void;
@@ -756,7 +1233,10 @@ export default function DashboardPage() {
                 ) {
                   primaryAction = {
                     label: 'Start printing',
-                    onClick: () => updateOrderStatus(order, 'PRINTING'),
+                    onClick: async () => {
+                      setPrintAssistantOrder({ ...order, orderStatus: 'PRINTING' });
+                      await updateOrderStatus(order, 'PRINTING');
+                    },
                     className: 'bg-indigo-600 text-white hover:bg-indigo-700',
                   };
                 } else if (
@@ -783,14 +1263,7 @@ export default function DashboardPage() {
                       balancePaise > 0
                         ? 'Collect & take payment'
                         : 'Confirm collection',
-                    onClick: () => {
-                      if (balancePaise > 0) {
-                        setPaymentOrder(order);
-                        setPayAmount(balance.toFixed(2));
-                      } else {
-                        updateOrderStatus(order, 'COLLECTED');
-                      }
-                    },
+                    onClick: () => openCollectModal(order),
                     className: 'bg-teal-600 text-white hover:bg-teal-700',
                   };
                 }
@@ -800,9 +1273,11 @@ export default function DashboardPage() {
                     key={order.id}
                     data-testid={`order-card-${order.ticketNumber}`}
                     className={`transition ${
-                      isNext
-                        ? 'bg-indigo-50/50 border-l-4 border-l-indigo-600 p-6'
-                        : 'p-5'
+                      isHighlighted
+                        ? 'bg-emerald-50/70 border-l-4 border-l-emerald-500 p-5'
+                        : isNext
+                          ? 'bg-indigo-50/50 border-l-4 border-l-indigo-600 p-6'
+                          : 'p-5'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -847,12 +1322,15 @@ export default function DashboardPage() {
                         <p className="text-sm text-slate-700">
                           <strong className="font-semibold text-slate-900">
                             {order.customerReference}
-                          </strong>{' '}
+                          </strong>
+                          {order.customerPhone && (
+                            <span className="text-slate-500"> ({order.customerPhone})</span>
+                          )}{' '}
                           • ₹{paiseToRupees(order.totalAmountPaise).toFixed(2)} total
                           {balancePaise > 0 && (
                             <span className="font-medium text-amber-700">
                               {' '}
-                              (₹{balance.toFixed(2)} due)
+                              (₹{paiseToRupees(balancePaise).toFixed(2)} due)
                             </span>
                           )}
                         </p>
@@ -865,7 +1343,6 @@ export default function DashboardPage() {
                         )}
                       </div>
 
-                      {/* Primary Action + Secondary Menu (none on terminal orders) */}
                       {!isTerminal && (
                         <div className="relative flex items-center gap-2">
                           {primaryAction && (
@@ -887,10 +1364,7 @@ export default function DashboardPage() {
                             order.orderStatus !== 'READY_FOR_COLLECTION' && (
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setPaymentOrder(order);
-                                  setPayAmount(balance.toFixed(2));
-                                }}
+                                onClick={() => openCollectModal(order)}
                                 className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                               >
                                 <IndianRupee className="h-3.5 w-3.5" /> Pay
@@ -1010,7 +1484,7 @@ export default function DashboardPage() {
                       )}
                     </div>
 
-                    {/* Documents in Order with Distinct Chips */}
+                    {/* Documents & Manual Items */}
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       {order.documents.map((doc) => (
                         <div
@@ -1076,14 +1550,27 @@ export default function DashboardPage() {
                               <button
                                 type="button"
                                 disabled={loadingPrintDocId === doc.id}
-                                onClick={() => handlePrintDocument(order, doc)}
+                                onClick={() => setPrintAssistantOrder(order)}
                                 className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                               >
-                                <Printer className="h-3.5 w-3.5" />
-                                {loadingPrintDocId === doc.id ? 'Opening...' : 'Print'}
+                                <Printer className="h-3.5 w-3.5" /> Print
                               </button>
                             )}
                           </div>
+                        </div>
+                      ))}
+
+                      {order.manualItems?.map((m) => (
+                        <div
+                          key={m.id}
+                          className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                        >
+                          <span className="font-semibold text-slate-800">
+                            {m.label} × {m.quantity}
+                          </span>
+                          <span className="font-semibold text-slate-900">
+                            ₹{paiseToRupees(m.totalPricePaise).toFixed(2)}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -1093,7 +1580,6 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* Pagination for Completed Today & All */}
           {(queueView === 'completed' || queueView === 'all') &&
             pagination.totalPages > 1 && (
               <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-600">
@@ -1130,6 +1616,523 @@ export default function DashboardPage() {
             )}
         </section>
       </main>
+
+      {/* B4: Print Assistant Side Panel (manual printing only) */}
+      {printAssistantOrder && (
+        <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Print Assistant — Ticket #{printAssistantOrder.ticketNumber}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {printAssistantOrder.customerReference} • Verify settings before printing
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPrintAssistantOrder(null)}
+              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5 space-y-4">
+            {printAssistantOrder.documents.map((doc) => (
+              <div
+                key={doc.id}
+                className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-slate-900 break-all">
+                    {doc.originalFilename}
+                  </p>
+                  {printAssistantOrder.printJobs?.some(
+                    (pj) => pj.documentId === doc.id && pj.printStatus === 'COMPLETED',
+                  ) && (
+                    <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      Printed ✓
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded bg-white p-2 border border-slate-200">
+                    <span className="text-slate-500 block">Copies</span>
+                    <strong className="text-base text-slate-900">{doc.copies}</strong>
+                  </div>
+                  <div className="rounded bg-white p-2 border border-slate-200">
+                    <span className="text-slate-500 block">Colour</span>
+                    <strong className="text-base text-slate-900">{doc.colourMode}</strong>
+                  </div>
+                  <div className="rounded bg-white p-2 border border-slate-200">
+                    <span className="text-slate-500 block">Sides</span>
+                    <strong className="text-slate-900">
+                      {doc.duplexMode === 'DOUBLE_SIDED' ? 'Double-sided' : 'Single-sided'}
+                    </strong>
+                  </div>
+                  <div className="rounded bg-white p-2 border border-slate-200">
+                    <span className="text-slate-500 block">Paper &amp; Pages</span>
+                    <strong className="text-slate-900">
+                      {doc.paperSize} • {doc.pageRange || `All (${doc.pageCount}p)`}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={loadingPrintDocId === doc.id}
+                    onClick={() => handleOpenFileToPrint(doc)}
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <Printer className="h-4 w-4" /> Open file to print
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRecordPrintJob(printAssistantOrder, doc.id, 'COMPLETED')}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Printed OK
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRecordPrintJob(printAssistantOrder, doc.id, 'FAILED')}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" /> Problem
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="border-t border-slate-200 p-4 flex justify-between gap-2">
+            {printAssistantOrder.orderStatus === 'PRINTING' && (
+              <button
+                type="button"
+                onClick={async () => {
+                  await updateOrderStatus(printAssistantOrder, 'READY_FOR_COLLECTION');
+                  setPrintAssistantOrder(null);
+                }}
+                className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                Mark Order Ready for Collection
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPrintAssistantOrder(null)}
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* B5 + B6: Collect & Pay Modal (with UPI QR + Cash Change + Append-Only Void/Refund) */}
+      {collectOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Collect &amp; Pay — Ticket #{collectOrder.ticketNumber}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {collectOrder.customerReference} • {collectOrder.orderCode}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCollectOrder(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Balance Summary */}
+            {(() => {
+              const paidPaise = collectOrder.payments.reduce((s, p) => s + p.amountPaise, 0);
+              const balPaise = Math.max(0, collectOrder.totalAmountPaise - paidPaise);
+              const balRupees = paiseToRupees(balPaise);
+              const tenderedNum = parseFloat(cashTendered || '0');
+              const change = tenderedNum > 0 ? Math.max(0, tenderedNum - parseFloat(payAmount || '0')) : 0;
+
+              return (
+                <>
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center text-xs">
+                    <div>
+                      <span className="text-slate-500 block">Total</span>
+                      <strong className="text-sm text-slate-900">
+                        ₹{paiseToRupees(collectOrder.totalAmountPaise).toFixed(2)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Paid</span>
+                      <strong className="text-sm text-emerald-700">
+                        ₹{paiseToRupees(paidPaise).toFixed(2)}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Balance</span>
+                      <strong className="text-sm text-amber-700">
+                        ₹{balRupees.toFixed(2)}
+                      </strong>
+                    </div>
+                  </div>
+
+                  {balPaise > 0 && (
+                    <form onSubmit={submitPayment} className="space-y-3 border-t border-slate-100 pt-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPayAmount(balRupees.toFixed(2))}
+                          className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
+                        >
+                          Exact ₹{balRupees.toFixed(2)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPayAmount((Math.ceil(balRupees / 10) * 10).toFixed(2))
+                          }
+                          className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
+                        >
+                          Round ₹{Math.ceil(balRupees / 10) * 10}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-medium text-slate-600">
+                            Amount (₹)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            required
+                            value={payAmount}
+                            onChange={(e) => setPayAmount(e.target.value)}
+                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-600">
+                            Method
+                          </label>
+                          <select
+                            value={payMethod}
+                            onChange={(e) => {
+                              setPayMethod(e.target.value as 'CASH' | 'UPI' | 'OTHER');
+                              setUpiQrDataUrl(null);
+                              setUpiVerified(false);
+                            }}
+                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                          >
+                            <option value="CASH">Cash</option>
+                            <option value="UPI">UPI</option>
+                            <option value="OTHER">Other</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {payMethod === 'CASH' && (
+                        <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                          <label className="flex items-center gap-2 text-slate-600">
+                            Cash tendered ₹
+                            <input
+                              type="number"
+                              value={cashTendered}
+                              onChange={(e) => setCashTendered(e.target.value)}
+                              className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                            />
+                          </label>
+                          <span className="font-bold text-slate-900">
+                            Change: ₹{change.toFixed(2)}
+                          </span>
+                        </div>
+                      )}
+
+                      {payMethod === 'UPI' && (
+                        <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2 text-xs">
+                          {activeShop?.upiId ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={handleShowUpiQr}
+                                className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                              >
+                                Show UPI QR for ₹{payAmount}
+                              </button>
+                              {upiQrDataUrl && (
+                                <img
+                                  src={upiQrDataUrl}
+                                  alt="Counter UPI QR"
+                                  className="mx-auto h-40 w-40 rounded-lg border border-slate-200 bg-white p-1"
+                                />
+                              )}
+                            </>
+                          ) : (
+                            <p className="text-amber-700">
+                              Add your UPI ID in Settings to generate counter UPI QRs.
+                            </p>
+                          )}
+                          <label className="flex items-center gap-2 font-semibold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={upiVerified}
+                              onChange={(e) => setUpiVerified(e.target.checked)}
+                            />
+                            I verified this in my UPI app
+                          </label>
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={payMethod === 'UPI' && !upiVerified}
+                        className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        Confirm Payment
+                      </button>
+                    </form>
+                  )}
+
+                  {/* Append-only Void / Refund Correction */}
+                  {paidPaise > 0 && (
+                    <div className="border-t border-slate-100 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowCorrectionForm((v) => !v)}
+                        className="text-xs font-semibold text-red-600 hover:underline"
+                      >
+                        {showCorrectionForm ? 'Hide correction' : 'Void / Refund a payment...'}
+                      </button>
+                      {showCorrectionForm && (
+                        <form onSubmit={submitCorrection} className="mt-2 space-y-2 rounded-xl bg-red-50 p-3 text-xs">
+                          <div className="grid grid-cols-2 gap-2">
+                            <select
+                              value={corrType}
+                              onChange={(e) => setCorrType(e.target.value as 'VOID' | 'REFUND')}
+                              className="rounded border border-red-200 bg-white px-2 py-1.5"
+                            >
+                              <option value="VOID">Void</option>
+                              <option value="REFUND">Refund</option>
+                            </select>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              required
+                              placeholder="Amount ₹"
+                              value={corrAmount}
+                              onChange={(e) => setCorrAmount(e.target.value)}
+                              className="rounded border border-red-200 bg-white px-2 py-1.5"
+                            />
+                          </div>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Reason for void/refund (required)"
+                            value={corrReason}
+                            onChange={(e) => setCorrReason(e.target.value)}
+                            className="w-full rounded border border-red-200 bg-white px-2 py-1.5"
+                          />
+                          <button
+                            type="submit"
+                            className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white"
+                          >
+                            Record {corrType}
+                          </button>
+                        </form>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Independent Collection Confirmation */}
+                  <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                    {collectOrder.orderStatus === 'READY_FOR_COLLECTION' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await updateOrderStatus(collectOrder, 'COLLECTED');
+                          setCollectOrder(null);
+                        }}
+                        className="rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+                      >
+                        Confirm Collection
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setCollectOrder(null)}
+                      className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* B9: Walk-in Order Modal */}
+      {showWalkIn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={submitWalkInOrder}
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <h2 className="text-lg font-bold text-slate-900">New Walk-in Order</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <input
+                type="text"
+                placeholder="Customer name"
+                value={walkInName}
+                onChange={(e) => setWalkInName(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                type="tel"
+                placeholder="Phone (optional)"
+                value={walkInPhone}
+                onChange={(e) => setWalkInPhone(e.target.value)}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Upload USB / Counter Files (Optional)
+              </label>
+              <input
+                type="file"
+                multiple
+                accept=".pdf,.jpg,.jpeg,.png"
+                onChange={(e) => handleWalkInUpload(e.target.files)}
+                className="mt-1 w-full text-xs"
+              />
+              {walkInFileDocIds.length > 0 && (
+                <p className="mt-1 text-xs text-emerald-700">
+                  {walkInFileDocIds.length} file(s) attached
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-xl bg-slate-50 p-3 space-y-2">
+              <p className="text-xs font-semibold text-slate-700">
+                Manual Line Item (e.g. Lamination / Binding)
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  placeholder="Item label"
+                  value={walkInLabel}
+                  onChange={(e) => setWalkInLabel(e.target.value)}
+                  className="col-span-2 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Qty"
+                  value={walkInQty}
+                  onChange={(e) => setWalkInQty(e.target.value)}
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  placeholder="Unit price (₹)"
+                  value={walkInPrice}
+                  onChange={(e) => setWalkInPrice(e.target.value)}
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Reason / note"
+                  value={walkInReason}
+                  onChange={(e) => setWalkInReason(e.target.value)}
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowWalkIn(false)}
+                className="rounded-lg px-4 py-2 text-sm text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+              >
+                Add to Queue
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* B7: Ticket / QR Scan Lookup Modal */}
+      {showQrScanner && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const matches = await handleQuickSearch(scanTicketInput);
+              setShowQrScanner(false);
+              setScanTicketInput('');
+              if (matches && matches.length >= 1) {
+                openCollectModal(matches[0]);
+              }
+            }}
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4"
+          >
+            <h2 className="text-lg font-bold text-slate-900">
+              Scan Collection QR / Enter Ticket
+            </h2>
+            <p className="text-xs text-slate-500">
+              Scan with a handheld/camera scanner or type the ticket number or Order ID.
+            </p>
+            <input
+              type="text"
+              autoFocus
+              required
+              value={scanTicketInput}
+              onChange={(e) => setScanTicketInput(e.target.value)}
+              placeholder="e.g. 12 or SP-JKSP-0012"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowQrScanner(false)}
+                className="rounded-lg px-4 py-2 text-sm text-slate-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+              >
+                Open Order
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* 10-second Undo Toast (non-financial status changes only) */}
       {undoToast && (
@@ -1179,9 +2182,7 @@ export default function DashboardPage() {
                 value={shopName}
                 onChange={(e) => {
                   setShopName(e.target.value);
-                  if (!shopSlug) {
-                    setShopSlug(suggestShopSlug(e.target.value));
-                  }
+                  if (!shopSlug) setShopSlug(suggestShopSlug(e.target.value));
                 }}
                 placeholder="e.g. Campus Print Hub"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
@@ -1337,275 +2338,6 @@ export default function DashboardPage() {
               </button>
             </div>
           </form>
-        </div>
-      )}
-
-      {/* QR Code Modal */}
-      {qrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900">Shop QR Code</h2>
-            <p className="mt-1 text-xs text-slate-500 break-all">
-              {qrModal.storefrontUrl}
-            </p>
-            <img
-              src={qrModal.qrDataUrl}
-              alt="Shop QR Code"
-              className="mx-auto my-4 h-56 w-56 rounded-lg border border-slate-200"
-            />
-            <div className="flex justify-center gap-2">
-              <a
-                href={qrModal.qrDataUrl}
-                download={`${activeShop?.slug || 'smartprint'}-qr.png`}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
-              >
-                Download PNG
-              </a>
-              <button
-                type="button"
-                onClick={() => setQrModal(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Record Counter Payment Modal */}
-      {paymentOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form
-            onSubmit={submitPayment}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4"
-          >
-            <h2 className="text-lg font-bold text-slate-900">
-              Record Counter Payment (#{paymentOrder.ticketNumber})
-            </h2>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Amount Received (₹)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                required
-                value={payAmount}
-                onChange={(e) => setPayAmount(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Payment Method
-              </label>
-              <select
-                value={payMethod}
-                onChange={(e) =>
-                  setPayMethod(e.target.value as 'CASH' | 'UPI' | 'OTHER')
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="CASH">Cash</option>
-                <option value="UPI">UPI (Verified at counter)</option>
-                <option value="OTHER">Other</option>
-              </select>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPaymentOrder(null)}
-                className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-              >
-                Confirm Payment
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Shop Pricing Configuration Modal */}
-      {showPricingModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form
-            onSubmit={handleSavePricing}
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4"
-          >
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">
-                Shop Print Pricing (₹)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Configure per-page or per-sheet rates shown to customers on your QR storefront.
-              </p>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600">
-                Double-sided Pricing Policy
-              </label>
-              <select
-                value={pricingForm.policy}
-                onChange={(e) =>
-                  setPricingForm((prev) => ({
-                    ...prev,
-                    policy: e.target.value as PricingPolicy,
-                  }))
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-              >
-                <option value="PER_PAGE_SIDE">
-                  Per Page Side (double rate per 2-page sheet + single rate for odd last page)
-                </option>
-                <option value="PER_PHYSICAL_SHEET">
-                  Per Physical Sheet (double rate for each sheet)
-                </option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              {(
-                [
-                  ['A4_BW_SINGLE', 'A4 B&W Single-sided'],
-                  ['A4_BW_DOUBLE', 'A4 B&W Double-sided'],
-                  ['A4_COLOUR_SINGLE', 'A4 Colour Single-sided'],
-                  ['A4_COLOUR_DOUBLE', 'A4 Colour Double-sided'],
-                  ['A3_BW_SINGLE', 'A3 B&W Single-sided'],
-                  ['A3_BW_DOUBLE', 'A3 B&W Double-sided'],
-                  ['A3_COLOUR_SINGLE', 'A3 Colour Single-sided'],
-                  ['A3_COLOUR_DOUBLE', 'A3 Colour Double-sided'],
-                ] as const
-              ).map(([key, label]) => (
-                <div key={key}>
-                  <label className="block text-xs font-medium text-slate-600">
-                    {label} (₹)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    required
-                    value={pricingForm.rates[key]}
-                    onChange={(e) =>
-                      setPricingForm((prev) => ({
-                        ...prev,
-                        rates: {
-                          ...prev.rates,
-                          [key]: Math.max(0, parseFloat(e.target.value || '0')),
-                        },
-                      }))
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowPricingModal(false)}
-                className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={savingPricing}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-              >
-                {savingPricing ? 'Saving...' : 'Save Pricing'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Active Print Job Settings Checklist Modal */}
-      {activePrintJob && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Print Job — Ticket #{activePrintJob.order.ticketNumber}
-                </h2>
-                <p className="text-xs text-slate-500 break-all">
-                  {activePrintJob.doc.originalFilename}
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-slate-50 p-3.5 text-sm space-y-1.5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Customer Selected Options
-              </p>
-              <div className="grid grid-cols-2 gap-y-1 text-xs">
-                <span className="text-slate-500">Copies:</span>
-                <strong className="text-slate-900">{activePrintJob.doc.copies}</strong>
-                <span className="text-slate-500">Colour Mode:</span>
-                <strong className="text-slate-900">
-                  {activePrintJob.doc.colourMode === 'COLOUR' ? 'Colour' : 'Black & White'}
-                </strong>
-                <span className="text-slate-500">Sides:</span>
-                <strong className="text-slate-900">
-                  {activePrintJob.doc.duplexMode === 'DOUBLE_SIDED'
-                    ? 'Double-sided'
-                    : 'Single-sided'}
-                </strong>
-                <span className="text-slate-500">Paper &amp; Orientation:</span>
-                <strong className="text-slate-900">
-                  {activePrintJob.doc.paperSize} •{' '}
-                  {activePrintJob.doc.orientation || 'PORTRAIT'}
-                </strong>
-                <span className="text-slate-500">Page Range:</span>
-                <strong className="text-slate-900">
-                  {activePrintJob.doc.pageRange || `All (${activePrintJob.doc.pageCount}p)`}
-                </strong>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  launchPrintWindow(activePrintJob.doc, activePrintJob.blobUrl)
-                }
-                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-              >
-                <Printer className="h-3.5 w-3.5" /> Re-open Print Window
-              </button>
-              {['WAITING_IN_QUEUE', 'SUBMITTED', 'ON_HOLD'].includes(
-                activePrintJob.order.orderStatus,
-              ) && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await updateOrderStatus(activePrintJob.order, 'PRINTING');
-                    setActivePrintJob(null);
-                  }}
-                  className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-                >
-                  Mark Printing
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setActivePrintJob(null)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Done
-              </button>
-            </div>
-          </div>
         </div>
       )}
     </div>

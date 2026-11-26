@@ -120,8 +120,21 @@ export function validateShopSlug(slug: string): { valid: boolean; normalized: st
   return { valid: true, normalized };
 }
 
+export interface VolumeTier {
+  minPages: number;
+  discountPercent: number;
+}
+
+export interface ShopAddon {
+  id: string;
+  label: string;
+  pricePaise: number;
+}
+
 export interface ShopPricingConfig {
   policy: PricingPolicy;
+  minOrderPaise?: number;
+  volumeTiers?: VolumeTier[];
   rates: {
     A4_BW_SINGLE: number;
     A4_BW_DOUBLE: number;
@@ -293,3 +306,100 @@ export function calculateDocumentPrice(
     totalPrice: paiseToRupees(res.totalPricePaise),
   };
 }
+
+export function calculateOrderTotalsPaise(
+  docsSubtotalPaise: number,
+  totalBilledPages: number,
+  pricing: ShopPricingConfig = DEFAULT_SHOP_PRICING,
+  addonsPaise = 0,
+): {
+  subtotalPaise: number;
+  discountPaise: number;
+  minOrderSurchargePaise: number;
+  totalAmountPaise: number;
+} {
+  let discountPercent = 0;
+  if (pricing.volumeTiers && pricing.volumeTiers.length > 0) {
+    for (const tier of pricing.volumeTiers) {
+      if (totalBilledPages >= tier.minPages && tier.discountPercent > discountPercent) {
+        discountPercent = Math.min(90, Math.max(0, tier.discountPercent));
+      }
+    }
+  }
+
+  const discountPaise = Math.round((docsSubtotalPaise * discountPercent) / 100);
+  const afterDiscount = Math.max(0, docsSubtotalPaise - discountPaise) + Math.max(0, addonsPaise);
+  const minOrderPaise = Math.max(0, Math.round(pricing.minOrderPaise || 0));
+  const minOrderSurchargePaise =
+    afterDiscount > 0 && afterDiscount < minOrderPaise
+      ? minOrderPaise - afterDiscount
+      : 0;
+
+  return {
+    subtotalPaise: docsSubtotalPaise + Math.max(0, addonsPaise),
+    discountPaise,
+    minOrderSurchargePaise,
+    totalAmountPaise: afterDiscount + minOrderSurchargePaise,
+  };
+}
+
+export function buildUpiDeepLink(params: {
+  upiId: string;
+  shopName: string;
+  amountPaise: number;
+  ticketNumber: number;
+}): string {
+  const amount = (Math.max(0, params.amountPaise) / 100).toFixed(2);
+  const qs = new URLSearchParams({
+    pa: params.upiId.trim(),
+    pn: params.shopName.trim(),
+    am: amount,
+    cu: 'INR',
+    tn: `SmartPrint Ticket #${params.ticketNumber}`,
+  });
+  return `upi://pay?${qs.toString()}`;
+}
+
+export function estimateWaitMinutes(pagesAhead: number, secondsPerPage = 6): number {
+  if (pagesAhead <= 0) return 0;
+  return Math.max(1, Math.ceil((pagesAhead * Math.max(1, secondsPerPage)) / 60));
+}
+
+export type SupportedLocale = 'en' | 'hi' | 'kn';
+
+export const STOREFRONT_I18N: Record<
+  SupportedLocale,
+  {
+    uploadTap: string;
+    submitOrder: string;
+    payAtCounter: string;
+    privacyLine: string;
+    closedBanner: string;
+    pausedBanner: string;
+  }
+> = {
+  en: {
+    uploadTap: 'Tap or drop files to upload',
+    submitOrder: 'Submit Print Order',
+    payAtCounter: 'Pay at counter (Cash / UPI)',
+    privacyLine: 'Files are private and automatically deleted after collection.',
+    closedBanner: 'This shop is currently closed and not accepting new orders.',
+    pausedBanner: 'New orders are temporarily paused.',
+  },
+  hi: {
+    uploadTap: 'दस्तावेज़ अपलोड करने के लिए टैप करें',
+    submitOrder: 'प्रिंट ऑर्डर भेजें',
+    payAtCounter: 'काउंटर पर भुगतान करें (नकद / UPI)',
+    privacyLine: 'फ़ाइलें निजी हैं और संग्रह के बाद स्वतः हटा दी जाती हैं।',
+    closedBanner: 'यह दुकान अभी बंद है और नए ऑर्डर नहीं ले रही है।',
+    pausedBanner: 'नए ऑर्डर अस्थायी रूप से रोके गए हैं।',
+  },
+  kn: {
+    uploadTap: 'ದಾಖಲೆಗಳನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಲು ಟ್ಯಾಪ್ ಮಾಡಿ',
+    submitOrder: 'ಪ್ರಿಂಟ್ ಆರ್ಡರ್ ಸಲ್ಲಿಸಿ',
+    payAtCounter: 'ಕೌಂಟರ್‌ನಲ್ಲಿ ಪಾವತಿಸಿ (ನಗದು / UPI)',
+    privacyLine: 'ಫೈಲ್‌ಗಳು ಖಾಸಗಿಯಾಗಿದ್ದು ಸಂಗ್ರಹಣೆಯ ನಂತರ ಸ್ವಯಂಚಾಲಿತವಾಗಿ ಅಳಿಸಲಾಗುತ್ತದೆ.',
+    closedBanner: 'ಈ ಅಂಗಡಿ ಪ್ರಸ್ತುತ ಮುಚ್ಚಿದೆ ಮತ್ತು ಹೊಸ ಆರ್ಡರ್‌ಗಳನ್ನು ಸ್ವೀಕರಿಸುತ್ತಿಲ್ಲ.',
+    pausedBanner: 'ಹೊಸ ಆರ್ಡರ್‌ಗಳನ್ನು ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಲ್ಲಿಸಲಾಗಿದೆ.',
+  },
+};

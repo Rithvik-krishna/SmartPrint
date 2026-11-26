@@ -8,14 +8,24 @@ import { randomBytes } from 'crypto';
 import {
   ACTIVE_QUEUE_STATUSES,
   calculateDocumentPricePaise,
+  calculateOrderTotalsPaise,
   DEFAULT_SHOP_PRICING,
+  estimateWaitMinutes,
   isValidOrderTransition,
   paiseToRupees,
   PrintSettingsInput,
   rupeesToPaise,
+  ShopAddon,
   ShopPricingConfig,
 } from '@smartprint/shared';
-import { OrderStatus, PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentEntryType,
+  PaymentMethod,
+  PaymentStatus,
+  PrintJobStatus,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 
@@ -43,9 +53,17 @@ const ORDER_INCLUDE_FOR_STAFF = {
       pricingSnapshot: true,
     },
   },
-  payments: true,
+  payments: {
+    orderBy: { recordedAt: 'asc' as const },
+  },
   priceAdjustments: {
     orderBy: { createdAt: 'asc' as const },
+  },
+  manualItems: {
+    orderBy: { createdAt: 'asc' as const },
+  },
+  printJobs: {
+    orderBy: { createdAt: 'desc' as const },
   },
   collection: true,
 };
@@ -57,20 +75,44 @@ export class OrdersService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
-  async createOrder(data: {
-    shopId: string;
-    customerReference?: string;
-    notes?: string;
-    idempotencyKey?: string;
-    items: OrderDocumentItemInput[];
-  }) {
-    if (!data.items || data.items.length === 0) {
-      throw new BadRequestException('At least one document is required');
+  async createOrder(
+    data: {
+      shopId: string;
+      customerReference?: string;
+      customerPhone?: string;
+      notes?: string;
+      idempotencyKey?: string;
+      addonIds?: string[];
+      items: OrderDocumentItemInput[];
+      manualItems?: {
+        label: string;
+        quantity: number;
+        unitPricePaise: number;
+        reason: string;
+      }[];
+    },
+    isWalkIn = false,
+  ) {
+    const hasDocs = Boolean(data.items && data.items.length > 0);
+    const hasManual = Boolean(data.manualItems && data.manualItems.length > 0);
+    if (!hasDocs && !hasManual) {
+      throw new BadRequestException('At least one document or manual item is required');
     }
 
     const shop = await this.prisma.shop.findUnique({ where: { id: data.shopId } });
     if (!shop || shop.status !== 'ACTIVE') {
       throw new NotFoundException('Shop not found or inactive');
+    }
+
+    if (!isWalkIn) {
+      if (!shop.isOpen) {
+        throw new BadRequestException('This shop is currently closed.');
+      }
+      if (shop.isPaused) {
+        throw new BadRequestException(
+          shop.pauseMessage || 'New orders are temporarily paused.',
+        );
+      }
     }
 
     const cleanIdempotencyKey = data.idempotencyKey?.trim() || undefined;
@@ -92,14 +134,16 @@ export class OrdersService {
     const pricing =
       (shop.pricingConfig as unknown as ShopPricingConfig) || DEFAULT_SHOP_PRICING;
 
-    const docIds = data.items.map((i) => i.documentId);
-    const docs = await this.prisma.document.findMany({
-      where: {
-        id: { in: docIds },
-        shopId: shop.id,
-        orderId: null,
-      },
-    });
+    const docIds = (data.items || []).map((i) => i.documentId);
+    const docs = docIds.length
+      ? await this.prisma.document.findMany({
+          where: {
+            id: { in: docIds },
+            shopId: shop.id,
+            orderId: null,
+          },
+        })
+      : [];
 
     if (docs.length !== docIds.length) {
       if (cleanIdempotencyKey) {
@@ -123,15 +167,53 @@ export class OrdersService {
 
     const docMap = new Map(docs.map((d) => [d.id, d]));
 
-    let subtotalPaise = 0;
-    const itemCalculations = data.items.map((item) => {
+    let docsSubtotalPaise = 0;
+    let totalBilledPages = 0;
+    const itemCalculations = (data.items || []).map((item, idx) => {
       const doc = docMap.get(item.documentId)!;
       const calc = calculateDocumentPricePaise(item, doc.pageCount, pricing);
-      subtotalPaise += calc.totalPricePaise;
-      return { item, doc, calc };
+      docsSubtotalPaise += calc.totalPricePaise;
+      totalBilledPages += calc.selectedPages * Math.max(1, Math.floor(item.copies || 1));
+      return { item, doc, calc, sortOrder: idx };
     });
 
+    // Shop add-ons (optional)
+    const shopAddons = Array.isArray(shop.addonsConfig)
+      ? (shop.addonsConfig as unknown as ShopAddon[])
+      : [];
+    const selectedAddonItems = (data.addonIds || [])
+      .map((id) => shopAddons.find((a) => a.id === id))
+      .filter((a): a is ShopAddon => Boolean(a));
+    const addonsPaise = selectedAddonItems.reduce((s, a) => s + (a.pricePaise || 0), 0);
+
+    // Manual walk-in items (if any)
+    const manualItemsData = (data.manualItems || []).map((m) => {
+      const qty = Math.max(1, Math.floor(m.quantity || 1));
+      const unitPaise = Math.max(0, Math.round(m.unitPricePaise || 0));
+      if (!m.label?.trim() || !m.reason?.trim()) {
+        throw new BadRequestException('Manual line items require a label and reason');
+      }
+      return {
+        label: m.label.trim(),
+        quantity: qty,
+        unitPricePaise: unitPaise,
+        totalPricePaise: qty * unitPaise,
+        reason: m.reason.trim(),
+      };
+    });
+    const manualPaise = manualItemsData.reduce((s, m) => s + m.totalPricePaise, 0);
+
+    const totals = calculateOrderTotalsPaise(
+      docsSubtotalPaise,
+      totalBilledPages,
+      pricing,
+      addonsPaise + manualPaise,
+    );
+
+    const subtotalPaise = totals.subtotalPaise;
+    const totalAmountPaise = totals.totalAmountPaise;
     const subtotalRupees = paiseToRupees(subtotalPaise);
+    const totalRupees = paiseToRupees(totalAmountPaise);
     const publicToken = randomBytes(24).toString('base64url');
 
     const queueCount = await this.prisma.order.count({
@@ -180,14 +262,20 @@ export class OrdersService {
             idempotencyKey: cleanIdempotencyKey ?? null,
             ticketNumber,
             customerReference: data.customerReference?.trim() || `Customer #${ticketNumber}`,
+            customerPhone: data.customerPhone?.trim() || null,
             subtotal: subtotalRupees,
-            totalAmount: subtotalRupees,
+            totalAmount: totalRupees,
             subtotalPaise,
-            totalAmountPaise: subtotalPaise,
+            totalAmountPaise,
             orderStatus: 'WAITING_IN_QUEUE',
             paymentStatus: 'UNPAID',
             queuePosition: queueCount + 1,
             notes: data.notes,
+            ...(manualItemsData.length > 0 && {
+              manualItems: {
+                create: manualItemsData,
+              },
+            }),
             collection: {
               create: {
                 collectionStatus: 'PENDING',
@@ -198,11 +286,12 @@ export class OrdersService {
           include: ORDER_INCLUDE_FOR_STAFF,
         });
 
-        for (const { item, calc } of itemCalculations) {
+        for (const { item, calc, sortOrder } of itemCalculations) {
           await tx.document.update({
             where: { id: item.documentId },
             data: {
               orderId: order.id,
+              sortOrder,
               colourMode: item.colourMode,
               duplexMode: item.duplexMode,
               paperSize: item.paperSize,
@@ -277,9 +366,13 @@ export class OrdersService {
             slug: true,
             address: true,
             contact: true,
+            secondsPerPage: true,
+            customerUpiEnabled: true,
+            upiId: true,
           },
         },
         documents: {
+          orderBy: { sortOrder: 'asc' },
           select: {
             id: true,
             originalFilename: true,
@@ -293,6 +386,9 @@ export class OrdersService {
             estimatedPrice: true,
             totalPricePaise: true,
           },
+        },
+        manualItems: {
+          orderBy: { createdAt: 'asc' },
         },
         payments: {
           select: {
@@ -323,6 +419,27 @@ export class OrdersService {
     const remainingBalancePaise = Math.max(0, totalAmountPaise - paidAmountPaise);
     const totalAmount = paiseToRupees(totalAmountPaise);
 
+    let ordersAhead = 0;
+    let estimatedWaitMinutes = 0;
+    if (['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'ON_HOLD'].includes(order.orderStatus)) {
+      const aheadOrders = await this.prisma.order.findMany({
+        where: {
+          shopId: order.shopId,
+          orderStatus: { in: ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING'] },
+          queuePosition: { lt: order.queuePosition },
+        },
+        include: {
+          documents: { select: { pageCount: true, copies: true } },
+        },
+      });
+      ordersAhead = aheadOrders.length;
+      const pagesAhead = aheadOrders.reduce(
+        (s, o) => s + o.documents.reduce((ds, d) => ds + d.pageCount * Math.max(1, d.copies), 0),
+        0,
+      );
+      estimatedWaitMinutes = estimateWaitMinutes(pagesAhead, order.shop.secondsPerPage);
+    }
+
     return {
       id: order.id,
       publicToken: order.publicToken,
@@ -340,13 +457,60 @@ export class OrdersService {
       remainingBalancePaise,
       remainingBalance: paiseToRupees(remainingBalancePaise),
       queuePosition: order.queuePosition,
+      ordersAhead,
+      estimatedWaitMinutes,
       createdAt: order.createdAt,
       updatedAt: order.updatedAt,
-      shop: order.shop,
+      shop: {
+        name: order.shop.name,
+        slug: order.shop.slug,
+        address: order.shop.address,
+        contact: order.shop.contact,
+        customerUpiEnabled: order.shop.customerUpiEnabled,
+        upiId: order.shop.customerUpiEnabled ? order.shop.upiId : null,
+      },
       documents: order.documents,
+      manualItems: order.manualItems,
       priceAdjustments: order.priceAdjustments,
     };
   }
+
+  async cancelOrderByPublicToken(publicToken: string) {
+    if (!publicToken || publicToken.length < 20) {
+      throw new NotFoundException('Order not found');
+    }
+    const order = await this.prisma.order.findUnique({ where: { publicToken } });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    if (!['WAITING_IN_QUEUE', 'ON_HOLD'].includes(order.orderStatus)) {
+      throw new BadRequestException(
+        'Orders can only be cancelled while waiting in queue or on hold',
+      );
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const res = await tx.order.update({
+        where: { id: order.id },
+        data: { orderStatus: 'CANCELLED' },
+        include: ORDER_INCLUDE_FOR_STAFF,
+      });
+      await tx.activityLog.create({
+        data: {
+          shopId: order.shopId,
+          action: 'ORDER_CANCELLED_BY_CUSTOMER',
+          entityType: 'Order',
+          entityId: order.id,
+          metadata: { previousStatus: order.orderStatus },
+        },
+      });
+      return res;
+    });
+
+    this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
+    return updated;
+  }
+
 
   async getShopQueue(
     shopId: string,
@@ -568,6 +732,7 @@ export class OrdersService {
     return updated;
   }
 
+
   /**
    * Moves an active order behind the next active order without changing status.
    */
@@ -649,6 +814,7 @@ export class OrdersService {
     this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
     return updated;
   }
+
 
   async reprintOrder(orderId: string, userId: string, reason?: string) {
     const order = await this.prisma.order.findUnique({
@@ -744,6 +910,7 @@ export class OrdersService {
     return updated;
   }
 
+
   /**
    * Append-only PriceAdjustment record. Never modifies historical unit snapshots.
    */
@@ -824,6 +991,7 @@ export class OrdersService {
     this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
     return updated;
   }
+
 
   async recordPayment(
     orderId: string,
@@ -909,6 +1077,336 @@ export class OrdersService {
 
     this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
     return updated;
+  }
+
+  async createWalkInOrder(
+    userId: string,
+    data: {
+      shopId: string;
+      customerReference?: string;
+      customerPhone?: string;
+      notes?: string;
+      idempotencyKey?: string;
+      items?: OrderDocumentItemInput[];
+      manualItems?: {
+        label: string;
+        quantity: number;
+        unitPricePaise: number;
+        reason: string;
+      }[];
+    },
+  ) {
+    await this.assertShopAccess(data.shopId, userId);
+    const created = await this.createOrder(
+      {
+        shopId: data.shopId,
+        customerReference: data.customerReference,
+        customerPhone: data.customerPhone,
+        notes: data.notes,
+        idempotencyKey: data.idempotencyKey,
+        items: data.items || [],
+        manualItems: data.manualItems,
+      },
+      true,
+    );
+    if (created) {
+      await this.prisma.activityLog.create({
+        data: {
+          shopId: data.shopId,
+          userId,
+          action: 'WALK_IN_ORDER_CREATED',
+          entityType: 'Order',
+          entityId: created.id,
+          metadata: { ticketNumber: created.ticketNumber },
+        },
+      });
+    }
+    return created;
+  }
+
+  async recordPrintJob(
+    orderId: string,
+    userId: string,
+    data: {
+      documentId: string;
+      printStatus: PrintJobStatus;
+      notes?: string;
+    },
+  ) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { documents: true },
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    await this.assertShopAccess(order.shopId, userId);
+
+    const doc = order.documents.find((d) => d.id === data.documentId);
+    if (!doc) {
+      throw new BadRequestException('Document does not belong to this order');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.printJob.create({
+        data: {
+          orderId: order.id,
+          documentId: doc.id,
+          copies: doc.copies,
+          pageRange: doc.pageRange,
+          colourMode: doc.colourMode,
+          duplexMode: doc.duplexMode,
+          paperSize: doc.paperSize,
+          printStatus: data.printStatus,
+          submittedAt: new Date(),
+          ...(data.printStatus === 'COMPLETED' && { completedAt: new Date() }),
+        },
+      });
+
+      await tx.activityLog.create({
+        data: {
+          shopId: order.shopId,
+          userId,
+          action:
+            data.printStatus === 'FAILED' ? 'PRINT_JOB_FAILED' : 'PRINT_JOB_COMPLETED',
+          entityType: 'Order',
+          entityId: order.id,
+          metadata: {
+            documentId: doc.id,
+            printStatus: data.printStatus,
+            notes: data.notes,
+          },
+        },
+      });
+
+      return tx.order.findUnique({
+        where: { id: order.id },
+        include: ORDER_INCLUDE_FOR_STAFF,
+      });
+    });
+
+    this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
+    return updated;
+  }
+
+  async recordPaymentCorrection(
+    orderId: string,
+    userId: string,
+    data: {
+      entryType: 'VOID' | 'REFUND';
+      amountPaise: number;
+      paymentMethod: PaymentMethod;
+      reason: string;
+      relatedPaymentId?: string;
+    },
+  ) {
+    if (!Number.isInteger(data.amountPaise) || data.amountPaise <= 0) {
+      throw new BadRequestException('Correction amountPaise must be a positive integer');
+    }
+    if (!data.reason?.trim()) {
+      throw new BadRequestException('A reason is required for void/refund corrections');
+    }
+
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { payments: true },
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    await this.assertShopAccess(order.shopId, userId);
+
+    const alreadyPaidPaise = order.payments.reduce((sum, p) => sum + p.amountPaise, 0);
+    if (data.amountPaise > alreadyPaidPaise) {
+      throw new BadRequestException(
+        'Correction amount cannot exceed net collected amount',
+      );
+    }
+
+    const negPaise = -Math.abs(data.amountPaise);
+    const newNetPaise = alreadyPaidPaise + negPaise;
+
+    let newPaymentStatus: PaymentStatus = 'UNPAID';
+    if (newNetPaise >= order.totalAmountPaise && order.totalAmountPaise > 0) {
+      newPaymentStatus = 'PAID';
+    } else if (newNetPaise > 0) {
+      newPaymentStatus = 'PARTIALLY_PAID';
+    } else if (data.entryType === 'REFUND' && alreadyPaidPaise > 0) {
+      newPaymentStatus = 'REFUNDED';
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.payment.create({
+        data: {
+          orderId: order.id,
+          amount: paiseToRupees(negPaise),
+          amountPaise: negPaise,
+          entryType: data.entryType as PaymentEntryType,
+          relatedPaymentId: data.relatedPaymentId || null,
+          paymentMethod: data.paymentMethod,
+          paymentStatus: newPaymentStatus,
+          recordedById: userId,
+          notes: data.reason.trim(),
+        },
+      });
+
+      const res = await tx.order.update({
+        where: { id: order.id },
+        data: { paymentStatus: newPaymentStatus },
+        include: ORDER_INCLUDE_FOR_STAFF,
+      });
+
+      await tx.activityLog.create({
+        data: {
+          shopId: order.shopId,
+          userId,
+          action: data.entryType === 'VOID' ? 'PAYMENT_VOIDED' : 'PAYMENT_REFUNDED',
+          entityType: 'Order',
+          entityId: order.id,
+          metadata: {
+            amountPaise: negPaise,
+            reason: data.reason.trim(),
+            relatedPaymentId: data.relatedPaymentId,
+            newNetPaise,
+          },
+        },
+      });
+
+      return res;
+    });
+
+    this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
+    return updated;
+  }
+
+  async lookupOrders(shopId: string, userId: string, q: string) {
+    await this.assertShopAccess(shopId, userId);
+    const query = q.trim();
+    if (!query) return [];
+
+    const asNum = parseInt(query.replace(/^#/, ''), 10);
+    const orFilters: Prisma.OrderWhereInput[] = [
+      { orderCode: { contains: query, mode: 'insensitive' } },
+      { customerReference: { contains: query, mode: 'insensitive' } },
+      { customerPhone: { contains: query, mode: 'insensitive' } },
+      { publicToken: query },
+    ];
+    if (!Number.isNaN(asNum)) {
+      orFilters.push({ ticketNumber: asNum });
+    }
+
+    return this.prisma.order.findMany({
+      where: {
+        shopId,
+        OR: orFilters,
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 15,
+      include: ORDER_INCLUDE_FOR_STAFF,
+    });
+  }
+
+  async getTodaySummary(shopId: string, userId: string) {
+    await this.assertShopAccess(shopId, userId);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const todayOrders = await this.prisma.order.findMany({
+      where: { shopId, createdAt: { gte: startOfToday } },
+      orderBy: { createdAt: 'desc' },
+      include: ORDER_INCLUDE_FOR_STAFF,
+    });
+
+    const todayPayments = await this.prisma.payment.findMany({
+      where: {
+        order: { shopId },
+        recordedAt: { gte: startOfToday },
+      },
+    });
+
+    let expectedPaise = 0;
+    const unpaidOrders: typeof todayOrders = [];
+    for (const o of todayOrders) {
+      if (o.orderStatus !== 'CANCELLED') {
+        expectedPaise += o.totalAmountPaise;
+        if (o.paymentStatus !== 'PAID') unpaidOrders.push(o);
+      }
+    }
+
+    let cashPaise = 0;
+    let upiPaise = 0;
+    let otherPaise = 0;
+    let correctionsPaise = 0;
+
+    for (const p of todayPayments) {
+      if (p.amountPaise < 0) correctionsPaise += p.amountPaise;
+      if (p.paymentMethod === 'CASH') cashPaise += p.amountPaise;
+      else if (p.paymentMethod === 'UPI') upiPaise += p.amountPaise;
+      else otherPaise += p.amountPaise;
+    }
+
+    const netCollectedPaise = cashPaise + upiPaise + otherPaise;
+
+    return {
+      date: startOfToday.toISOString().slice(0, 10),
+      totalOrders: todayOrders.length,
+      expectedPaise,
+      netCollectedPaise,
+      outstandingPaise: Math.max(0, expectedPaise - netCollectedPaise),
+      cashPaise,
+      upiPaise,
+      otherPaise,
+      correctionsPaise,
+      unpaidOrders,
+    };
+  }
+
+  async exportTodayCsv(shopId: string, userId: string) {
+    await this.assertShopAccess(shopId, userId);
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const orders = await this.prisma.order.findMany({
+      where: { shopId, createdAt: { gte: startOfToday } },
+      orderBy: { createdAt: 'asc' },
+      include: { payments: true },
+    });
+
+    const header = [
+      'Ticket',
+      'OrderCode',
+      'Customer',
+      'Phone',
+      'Status',
+      'PaymentStatus',
+      'TotalINR',
+      'PaidINR',
+      'CreatedAt',
+    ].join(',');
+
+    const escapeCsv = (val: string | number | null | undefined) => {
+      const s = String(val ?? '');
+      return s.includes(',') || s.includes('"') || s.includes('\n')
+        ? `"${s.replace(/"/g, '""')}"`
+        : s;
+    };
+
+    const rows = orders.map((o) => {
+      const paidPaise = o.payments.reduce((s, p) => s + p.amountPaise, 0);
+      return [
+        o.ticketNumber,
+        o.orderCode,
+        escapeCsv(o.customerReference),
+        escapeCsv(o.customerPhone),
+        o.orderStatus,
+        o.paymentStatus,
+        paiseToRupees(o.totalAmountPaise).toFixed(2),
+        paiseToRupees(paidPaise).toFixed(2),
+        o.createdAt.toISOString(),
+      ].join(',');
+    });
+
+    return [header, ...rows].join('\n');
   }
 
   private async assertShopAccess(shopId: string, userId: string) {

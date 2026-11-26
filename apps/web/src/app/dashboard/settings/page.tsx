@@ -1,0 +1,317 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { validateShopSlug } from '@smartprint/shared';
+import { ArrowLeft, CheckCircle2, UserPlus } from 'lucide-react';
+import { apiFetch, getAuthToken } from '@/lib/api';
+
+interface Shop {
+  id: string;
+  name: string;
+  slug: string;
+  address?: string;
+  contact?: string;
+  upiId?: string | null;
+  customerUpiEnabled?: boolean;
+  isOpen?: boolean;
+  isPaused?: boolean;
+  pauseMessage?: string | null;
+  secondsPerPage?: number;
+}
+
+interface StaffMember {
+  id: string;
+  role: string;
+  user: { id: string; name: string; email: string };
+}
+
+export default function ShopSettingsPage() {
+  const router = useRouter();
+  const [shop, setShop] = useState<Shop | null>(null);
+  const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [address, setAddress] = useState('');
+  const [contact, setContact] = useState('');
+  const [upiId, setUpiId] = useState('');
+  const [customerUpiEnabled, setCustomerUpiEnabled] = useState(false);
+  const [isOpen, setIsOpen] = useState(true);
+  const [isPaused, setIsPaused] = useState(false);
+  const [pauseMessage, setPauseMessage] = useState('');
+  const [secondsPerPage, setSecondsPerPage] = useState(6);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [staffEmail, setStaffEmail] = useState('');
+  const [staffRole, setStaffRole] = useState<'OPERATOR' | 'OWNER'>('OPERATOR');
+
+  useEffect(() => {
+    if (!getAuthToken()) {
+      router.push('/login');
+      return;
+    }
+    apiFetch<Shop[]>('/shops/my').then(async (shops) => {
+      if (shops.length === 0) {
+        router.push('/dashboard');
+        return;
+      }
+      const activeId = localStorage.getItem('smartprint_active_shop_id');
+      const s = shops.find((x) => x.id === activeId) || shops[0];
+      setShop(s);
+      setName(s.name);
+      setSlug(s.slug);
+      setAddress(s.address || '');
+      setContact(s.contact || '');
+      setUpiId(s.upiId || '');
+      setCustomerUpiEnabled(Boolean(s.customerUpiEnabled));
+      setIsOpen(s.isOpen !== false);
+      setIsPaused(Boolean(s.isPaused));
+      setPauseMessage(s.pauseMessage || '');
+      setSecondsPerPage(s.secondsPerPage || 6);
+
+      const staffList = await apiFetch<StaffMember[]>(`/shops/${s.id}/staff`).catch(() => []);
+      setStaff(staffList);
+    });
+  }, [router]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shop) return;
+    setError(null);
+    setSaved(false);
+    const check = validateShopSlug(slug);
+    if (!check.valid) {
+      setError(check.error || 'Invalid slug');
+      return;
+    }
+    try {
+      const updated = await apiFetch<Shop>(`/shops/${shop.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: name.trim(),
+          slug: check.normalized,
+          address: address.trim() || undefined,
+          contact: contact.trim() || undefined,
+          upiId: upiId.trim() || undefined,
+          customerUpiEnabled,
+          isOpen,
+          isPaused,
+          pauseMessage: pauseMessage.trim() || undefined,
+          secondsPerPage: Math.max(1, secondsPerPage),
+        }),
+      });
+      setShop(updated);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update settings');
+    }
+  };
+
+  const handleAddStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!shop || !staffEmail.trim()) return;
+    await apiFetch(`/shops/${shop.id}/staff`, {
+      method: 'POST',
+      body: JSON.stringify({ email: staffEmail.trim(), role: staffRole }),
+    });
+    setStaffEmail('');
+    const staffList = await apiFetch<StaffMember[]>(`/shops/${shop.id}/staff`);
+    setStaff(staffList);
+  };
+
+  if (!shop) {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-slate-500">
+        Loading settings...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 px-4 py-8">
+      <div className="mx-auto max-w-3xl space-y-6">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to Dashboard
+        </Link>
+        <h1 className="text-2xl font-bold text-slate-900">{shop.name} — Settings</h1>
+
+        {error && (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        <form
+          onSubmit={handleSave}
+          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4"
+        >
+          <h2 className="text-base font-bold text-slate-900">Shop Profile &amp; UPI</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-slate-600">Shop Name</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">Storefront Slug</label>
+              <input
+                type="text"
+                required
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">Address</label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">Contact Phone</label>
+              <input
+                type="text"
+                value={contact}
+                onChange={(e) => setContact(e.target.value)}
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Shop UPI ID (for counter QR)
+              </label>
+              <input
+                type="text"
+                value={upiId}
+                onChange={(e) => setUpiId(e.target.value)}
+                placeholder="e.g. myshop@okaxis"
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Wait Estimator (seconds/page)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={120}
+                value={secondsPerPage}
+                onChange={(e) =>
+                  setSecondsPerPage(Math.max(1, parseInt(e.target.value || '6', 10)))
+                }
+                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-slate-100 pt-3 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={customerUpiEnabled}
+                onChange={(e) => setCustomerUpiEnabled(e.target.checked)}
+              />
+              <span>Show optional &ldquo;Pay via UPI&rdquo; button on customer Ready screen</span>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={isOpen}
+                onChange={(e) => setIsOpen(e.target.checked)}
+              />
+              <span>Shop is Open (accepting orders)</span>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={isPaused}
+                onChange={(e) => setIsPaused(e.target.checked)}
+              />
+              <span>Temporarily pause new orders</span>
+            </label>
+            {isPaused && (
+              <input
+                type="text"
+                value={pauseMessage}
+                onChange={(e) => setPauseMessage(e.target.value)}
+                placeholder="Pause message shown to customers (e.g. Lunch break, back in 15 min)"
+                className="min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+              />
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            <button
+              type="submit"
+              className="min-h-[44px] rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              Save Settings
+            </button>
+            {saved && (
+              <span className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700">
+                <CheckCircle2 className="h-4 w-4" /> Saved!
+              </span>
+            )}
+          </div>
+        </form>
+
+        {/* Staff Management */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <h2 className="text-base font-bold text-slate-900">Staff Accounts</h2>
+          <ul className="divide-y divide-slate-100 text-sm">
+            {staff.map((m) => (
+              <li key={m.id} className="flex items-center justify-between py-2">
+                <span>
+                  <strong>{m.user.name}</strong> ({m.user.email})
+                </span>
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                  {m.role}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <form onSubmit={handleAddStaff} className="flex flex-wrap gap-2 pt-2">
+            <input
+              type="email"
+              required
+              value={staffEmail}
+              onChange={(e) => setStaffEmail(e.target.value)}
+              placeholder="Staff member's registered email"
+              className="min-h-[40px] flex-1 rounded-lg border border-slate-300 px-3 text-sm"
+            />
+            <select
+              value={staffRole}
+              onChange={(e) => setStaffRole(e.target.value as 'OPERATOR' | 'OWNER')}
+              className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+            >
+              <option value="OPERATOR">Operator</option>
+              <option value="OWNER">Owner</option>
+            </select>
+            <button
+              type="submit"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <UserPlus className="h-3.5 w-3.5" /> Add Staff
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

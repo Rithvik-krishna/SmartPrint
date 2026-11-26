@@ -23,7 +23,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { OrderStatus, PaymentMethod } from '@prisma/client';
+import { OrderStatus, PaymentMethod, PrintJobStatus } from '@prisma/client';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OrdersService, OrderDocumentItemInput } from './orders.service';
 import { TrackRateLimitGuard } from './track-rate-limit.guard';
@@ -53,6 +53,22 @@ class OrderDocumentItemDto implements OrderDocumentItemInput {
   pageRange?: string;
 }
 
+class ManualItemDto {
+  @IsString()
+  label!: string;
+
+  @IsInt()
+  @Min(1)
+  quantity!: number;
+
+  @IsInt()
+  @Min(0)
+  unitPricePaise!: number;
+
+  @IsString()
+  reason!: string;
+}
+
 class CreateOrderDto {
   @IsString()
   shopId!: string;
@@ -63,16 +79,63 @@ class CreateOrderDto {
 
   @IsOptional()
   @IsString()
+  customerPhone?: string;
+
+  @IsOptional()
+  @IsString()
   notes?: string;
 
   @IsOptional()
   @IsString()
   idempotencyKey?: string;
 
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  addonIds?: string[];
+
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => OrderDocumentItemDto)
-  items!: OrderDocumentItemDto[];
+  items?: OrderDocumentItemDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ManualItemDto)
+  manualItems?: ManualItemDto[];
+}
+
+class RecordPrintJobDto {
+  @IsString()
+  documentId!: string;
+
+  @IsEnum(PrintJobStatus)
+  printStatus!: PrintJobStatus;
+
+  @IsOptional()
+  @IsString()
+  notes?: string;
+}
+
+class PaymentCorrectionDto {
+  @IsEnum(['VOID', 'REFUND'])
+  entryType!: 'VOID' | 'REFUND';
+
+  @IsInt()
+  @Min(1)
+  amountPaise!: number;
+
+  @IsEnum(PaymentMethod)
+  paymentMethod!: PaymentMethod;
+
+  @IsString()
+  reason!: string;
+
+  @IsOptional()
+  @IsString()
+  relatedPaymentId?: string;
 }
 
 class UpdateOrderStatusDto {
@@ -136,7 +199,19 @@ export class OrdersController {
 
   @Post()
   createOrder(@Body() dto: CreateOrderDto) {
-    return this.ordersService.createOrder(dto);
+    return this.ordersService.createOrder({
+      ...dto,
+      items: dto.items || [],
+    });
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('walk-in')
+  createWalkInOrder(
+    @Req() req: { user: { userId: string } },
+    @Body() dto: CreateOrderDto,
+  ) {
+    return this.ordersService.createWalkInOrder(req.user.userId, dto);
   }
 
   @UseGuards(TrackRateLimitGuard)
@@ -149,6 +224,44 @@ export class OrdersController {
     res.setHeader('X-Robots-Tag', 'noindex');
     res.setHeader('Cache-Control', 'no-store');
     return this.ordersService.trackOrderByPublicToken(publicToken);
+  }
+
+  @UseGuards(TrackRateLimitGuard)
+  @Post('track/:publicToken/cancel')
+  cancelByCustomer(@Param('publicToken') publicToken: string) {
+    return this.ordersService.cancelOrderByPublicToken(publicToken);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('shop/:shopId/lookup')
+  lookupOrders(
+    @Param('shopId') shopId: string,
+    @Query('q') q = '',
+    @Req() req: { user: { userId: string } },
+  ) {
+    return this.ordersService.lookupOrders(shopId, req.user.userId, q);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('shop/:shopId/summary')
+  getTodaySummary(
+    @Param('shopId') shopId: string,
+    @Req() req: { user: { userId: string } },
+  ) {
+    return this.ordersService.getTodaySummary(shopId, req.user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('shop/:shopId/export.csv')
+  async exportTodayCsv(
+    @Param('shopId') shopId: string,
+    @Req() req: { user: { userId: string } },
+    @Res() res: Response,
+  ) {
+    const csv = await this.ordersService.exportTodayCsv(shopId, req.user.userId);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="smartprint-today.csv"');
+    return res.send(csv);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -231,6 +344,30 @@ export class OrdersController {
     @Body() dto: AdjustPriceDto,
   ) {
     return this.ordersService.addPriceAdjustment(orderId, req.user.userId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':orderId/print-jobs')
+  recordPrintJob(
+    @Param('orderId') orderId: string,
+    @Req() req: { user: { userId: string } },
+    @Body() dto: RecordPrintJobDto,
+  ) {
+    return this.ordersService.recordPrintJob(orderId, req.user.userId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post(':orderId/payments/correction')
+  recordPaymentCorrection(
+    @Param('orderId') orderId: string,
+    @Req() req: { user: { userId: string } },
+    @Body() dto: PaymentCorrectionDto,
+  ) {
+    return this.ordersService.recordPaymentCorrection(
+      orderId,
+      req.user.userId,
+      dto,
+    );
   }
 
   @UseGuards(JwtAuthGuard)

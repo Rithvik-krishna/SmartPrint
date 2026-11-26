@@ -171,11 +171,15 @@ test.describe('Milestone A.1: Focused E2E Tests', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`/shop/${shop.slug}`, { waitUntil: 'networkidle' });
-    await page.locator('input[type="file"]').setInputFiles({
+    await page.locator('input[type="file"]').first().setInputFiles({
       name: 'ui-test.pdf',
       mimeType: 'application/pdf',
       buffer: MINIMAL_PDF,
     });
+    await page.getByRole('button', { name: /Review Order/i }).click();
+    await page
+      .getByPlaceholder('Required so the shopkeeper can call your name')
+      .fill('Aarav');
     await page.getByRole('button', { name: /Submit Print Order/i }).click();
     await page.waitForURL('**/track/**', { timeout: 15_000 });
 
