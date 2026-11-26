@@ -447,3 +447,146 @@ test('A.1-6: Tracking privacy headers, revert-status payment lock, and OWNER-onl
   });
   assert.equal(revertBlocked.status, 400);
 });
+
+test('A.2-3: Three partial payments (3333 + 3333 + 3334), Rs 2.50 x odd copies, non-negative balance, and exact dashboard paise stats', async () => {
+  const unique = `${Date.now().toString().slice(-6)}-paise`;
+  const owner = await registerAndCreateShop(`p-${unique}`);
+
+  // Configure Rs 2.50/page for A4_BW_SINGLE
+  const priceRes = await apiJson(`/shops/${owner.shop.id}`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${owner.accessToken}` },
+    body: JSON.stringify({
+      pricingConfig: {
+        policy: 'PER_PAGE_SIDE',
+        rates: {
+          A4_BW_SINGLE: 2.5,
+          A4_BW_DOUBLE: 4,
+          A4_COLOUR_SINGLE: 10,
+          A4_COLOUR_DOUBLE: 18,
+          A3_BW_SINGLE: 5,
+          A3_BW_DOUBLE: 8,
+          A3_COLOUR_SINGLE: 20,
+          A3_COLOUR_DOUBLE: 35,
+        },
+      },
+    }),
+  });
+  assert.equal(priceRes.status, 200);
+
+  // Order 1: 1 page x 3 copies @ Rs 2.50 = 750 paise
+  const doc1 = await uploadPdf(owner.shop.id);
+  const order1 = (
+    await apiJson('/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        shopId: owner.shop.id,
+        items: [
+          {
+            documentId: doc1.id,
+            colourMode: 'BW',
+            duplexMode: 'SINGLE_SIDED',
+            paperSize: 'A4',
+            orientation: 'PORTRAIT',
+            copies: 3,
+          },
+        ],
+      }),
+    })
+  ).body;
+  assert.equal(order1.totalAmountPaise, 750);
+
+  // Order 2: 1 page x 40 copies @ Rs 2.50 = 10000 paise (Rs 100.00)
+  const doc2 = await uploadPdf(owner.shop.id);
+  const order2 = (
+    await apiJson('/orders', {
+      method: 'POST',
+      body: JSON.stringify({
+        shopId: owner.shop.id,
+        items: [
+          {
+            documentId: doc2.id,
+            colourMode: 'BW',
+            duplexMode: 'SINGLE_SIDED',
+            paperSize: 'A4',
+            orientation: 'PORTRAIT',
+            copies: 40,
+          },
+        ],
+      }),
+    })
+  ).body;
+  assert.equal(order2.totalAmountPaise, 10000);
+
+  // Partial payment 1: 3333p
+  const p1 = await apiJson(`/orders/${order2.id}/payments`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${owner.accessToken}` },
+    body: JSON.stringify({ amountPaise: 3333, paymentMethod: 'CASH' }),
+  });
+  assert.equal(p1.body.paymentStatus, 'PARTIALLY_PAID');
+
+  let t2 = (await apiJson(`/orders/track/${order2.publicToken}`)).body;
+  assert.equal(t2.paidAmountPaise, 3333);
+  assert.equal(t2.remainingBalancePaise, 6667);
+
+  // Partial payment 2: 3333p
+  const p2 = await apiJson(`/orders/${order2.id}/payments`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${owner.accessToken}` },
+    body: JSON.stringify({ amountPaise: 3333, paymentMethod: 'UPI' }),
+  });
+  assert.equal(p2.body.paymentStatus, 'PARTIALLY_PAID');
+
+  // Partial payment 3: 3334p -> exact 10000p -> PAID, balance = 0
+  const p3 = await apiJson(`/orders/${order2.id}/payments`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${owner.accessToken}` },
+    body: JSON.stringify({ amountPaise: 3334, paymentMethod: 'CASH' }),
+  });
+  assert.equal(p3.body.paymentStatus, 'PAID');
+
+  t2 = (await apiJson(`/orders/track/${order2.publicToken}`)).body;
+  assert.equal(t2.paidAmountPaise, 10000);
+  assert.equal(t2.remainingBalancePaise, 0);
+
+  // Dashboard stats match independent paise sum
+  const queueRes = await apiJson(`/orders/shop/${owner.shop.id}?view=all`, {
+    headers: { Authorization: `Bearer ${owner.accessToken}` },
+  });
+  assert.equal(queueRes.status, 200);
+  assert.equal(queueRes.body.stats.unpaidOrders, 1); // order1 unpaid, order2 paid
+  assert.equal(queueRes.body.stats.totalCollectedTodayPaise, 3333 + 3333 + 3334);
+});
+
+test('A.2-4: Login sets httpOnly SameSite=Lax cookie and enforces rate limiting', async () => {
+  const unique = `${Date.now().toString().slice(-6)}-rl`;
+  const email = `rl-${unique}@smartprint.test`;
+  const reg = await apiJson('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: 'Rate User',
+      email,
+      password: 'password123',
+    }),
+  });
+  assert.equal(reg.status, 201);
+  const setCookie = reg.headers.get('set-cookie') || '';
+  assert.match(setCookie, /smartprint_session=/);
+  assert.match(setCookie, /HttpOnly/i);
+  assert.match(setCookie, /SameSite=Lax/i);
+
+  // Trigger rate limit (>10 attempts in 60s)
+  let got429 = false;
+  for (let i = 0; i < 12; i++) {
+    const res = await apiJson('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password: 'wrong-password' }),
+    });
+    if (res.status === 429) {
+      got429 = true;
+      break;
+    }
+  }
+  assert.equal(got429, true);
+});

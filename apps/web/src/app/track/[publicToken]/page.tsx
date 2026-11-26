@@ -13,9 +13,9 @@ interface TrackedOrder {
   ticketNumber: number;
   orderStatus: string;
   paymentStatus: string;
-  totalAmount: number;
-  paidAmount: number;
-  remainingBalance: number;
+  totalAmountPaise: number;
+  paidAmountPaise: number;
+  remainingBalancePaise: number;
   queuePosition: number;
   createdAt: string;
   shop: {
@@ -32,7 +32,7 @@ interface TrackedOrder {
     duplexMode: string;
     paperSize: string;
     copies: number;
-    estimatedPrice: number;
+    totalPricePaise: number;
   }[];
   priceAdjustments?: {
     id: string;
@@ -164,7 +164,7 @@ export default function TrackOrderPage() {
             <div>
               <p className="text-xs text-slate-500">Total Amount</p>
               <p className="text-lg font-bold text-slate-900">
-                ₹{order.totalAmount.toFixed(2)}
+                ₹{(order.totalAmountPaise / 100).toFixed(2)}
               </p>
             </div>
             <div>
@@ -172,7 +172,7 @@ export default function TrackOrderPage() {
               <p className="font-semibold text-slate-800">
                 {order.paymentStatus === 'PAID'
                   ? 'Paid'
-                  : `Pay at counter (₹${order.remainingBalance.toFixed(2)} due)`}
+                  : `Pay at counter (₹${(order.remainingBalancePaise / 100).toFixed(2)} due)`}
               </p>
             </div>
           </div>
@@ -203,7 +203,7 @@ export default function TrackOrderPage() {
                   </p>
                 </div>
                 <span className="font-medium text-slate-900">
-                  ₹{d.estimatedPrice.toFixed(2)}
+                  ₹{(d.totalPricePaise / 100).toFixed(2)}
                 </span>
               </li>
             ))}

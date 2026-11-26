@@ -12,6 +12,7 @@ import {
   isValidOrderTransition,
   paiseToRupees,
   PrintSettingsInput,
+  rupeesToPaise,
   ShopPricingConfig,
 } from '@smartprint/shared';
 import { OrderStatus, PaymentMethod, PaymentStatus, Prisma } from '@prisma/client';
@@ -280,7 +281,7 @@ export class OrdersService {
         },
         payments: {
           select: {
-            amount: true,
+            amountPaise: true,
             paymentMethod: true,
             recordedAt: true,
           },
@@ -302,11 +303,9 @@ export class OrdersService {
       throw new NotFoundException('Order not found');
     }
 
-    const paidAmount = order.payments.reduce((sum, p) => sum + p.amount, 0);
-    const totalAmountPaise =
-      order.totalAmountPaise > 0
-        ? order.totalAmountPaise
-        : Math.round(order.totalAmount * 100);
+    const paidAmountPaise = order.payments.reduce((sum, p) => sum + p.amountPaise, 0);
+    const totalAmountPaise = order.totalAmountPaise;
+    const remainingBalancePaise = Math.max(0, totalAmountPaise - paidAmountPaise);
     const totalAmount = paiseToRupees(totalAmountPaise);
 
     return {
@@ -316,11 +315,14 @@ export class OrdersService {
       ticketNumber: order.ticketNumber,
       orderStatus: order.orderStatus,
       paymentStatus: order.paymentStatus,
-      subtotal: order.subtotal,
+      subtotalPaise: order.subtotalPaise,
+      subtotal: paiseToRupees(order.subtotalPaise),
       totalAmount,
       totalAmountPaise,
-      paidAmount,
-      remainingBalance: Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100),
+      paidAmountPaise,
+      paidAmount: paiseToRupees(paidAmountPaise),
+      remainingBalancePaise,
+      remainingBalance: paiseToRupees(remainingBalancePaise),
       queuePosition: order.queuePosition,
       createdAt: order.createdAt,
       updatedAt: order.updatedAt,
@@ -362,10 +364,14 @@ export class OrdersService {
     );
 
     const todayOrders = allOrders.filter((o) => o.createdAt >= startOfToday);
-    const totalCollectedToday = todayOrders.reduce(
-      (sum, o) => sum + o.payments.reduce((pSum, p) => pSum + p.amount, 0),
-      0,
-    );
+    const collectedAgg = await this.prisma.payment.aggregate({
+      _sum: { amountPaise: true },
+      where: {
+        order: { shopId },
+        recordedAt: { gte: startOfToday },
+      },
+    });
+    const totalCollectedTodayPaise = collectedAgg._sum.amountPaise ?? 0;
 
     let filteredOrders = activeOrders;
     if (view === 'ready') filteredOrders = readyOrders;
@@ -394,7 +400,8 @@ export class OrdersService {
         ['COLLECTED', 'COMPLETED'].includes(o.orderStatus),
       ).length,
       unpaidOrders: unpaidOrders.length,
-      totalCollectedToday,
+      totalCollectedTodayPaise,
+      totalCollectedToday: paiseToRupees(totalCollectedTodayPaise),
     };
 
     return { orders: filteredOrders, counts, stats };
@@ -569,10 +576,7 @@ export class OrdersService {
       throw new ForbiddenException('Only shop owners can adjust order prices');
     }
 
-    const basePaise =
-      order.subtotalPaise > 0
-        ? order.subtotalPaise
-        : Math.round(order.subtotal * 100);
+    const basePaise = order.subtotalPaise;
     const existingAdjPaise = order.priceAdjustments.reduce(
       (sum, a) => sum + a.amountPaise,
       0,
@@ -625,10 +629,22 @@ export class OrdersService {
   async recordPayment(
     orderId: string,
     userId: string,
-    data: { amount: number; paymentMethod: PaymentMethod; notes?: string },
+    data: {
+      amountPaise?: number;
+      amount?: number;
+      paymentMethod: PaymentMethod;
+      notes?: string;
+    },
   ) {
-    if (!data.amount || data.amount <= 0) {
-      throw new BadRequestException('Payment amount must be greater than zero');
+    const amountPaise =
+      data.amountPaise !== undefined
+        ? data.amountPaise
+        : data.amount !== undefined
+          ? rupeesToPaise(data.amount)
+          : 0;
+
+    if (!Number.isInteger(amountPaise) || amountPaise <= 0) {
+      throw new BadRequestException('Payment amountPaise must be a positive integer');
     }
 
     const order = await this.prisma.order.findUnique({
@@ -641,11 +657,11 @@ export class OrdersService {
 
     await this.assertShopAccess(order.shopId, userId);
 
-    const alreadyPaid = order.payments.reduce((sum, p) => sum + p.amount, 0);
-    const newTotalPaid = alreadyPaid + data.amount;
+    const alreadyPaidPaise = order.payments.reduce((sum, p) => sum + p.amountPaise, 0);
+    const newTotalPaidPaise = alreadyPaidPaise + amountPaise;
 
     const newPaymentStatus: PaymentStatus =
-      newTotalPaid >= order.totalAmount ? 'PAID' : 'PARTIALLY_PAID';
+      newTotalPaidPaise >= order.totalAmountPaise ? 'PAID' : 'PARTIALLY_PAID';
 
     const nextOrderStatus: OrderStatus =
       order.orderStatus === 'COLLECTED' && newPaymentStatus === 'PAID'
@@ -656,7 +672,8 @@ export class OrdersService {
       await tx.payment.create({
         data: {
           orderId: order.id,
-          amount: data.amount,
+          amount: paiseToRupees(amountPaise),
+          amountPaise,
           paymentMethod: data.paymentMethod,
           paymentStatus: newPaymentStatus,
           recordedById: userId,
@@ -681,7 +698,7 @@ export class OrdersService {
           entityType: 'Order',
           entityId: order.id,
           metadata: {
-            amount: data.amount,
+            amountPaise,
             paymentMethod: data.paymentMethod,
             paymentStatus: newPaymentStatus,
           },

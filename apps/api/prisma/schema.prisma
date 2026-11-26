@@ -306,6 +306,7 @@ model Payment {
   id            String        @id @default(cuid())
   orderId       String        @map("order_id")
   amount        Float
+  amountPaise   Int           @default(0) @map("amount_paise")
   paymentMethod PaymentMethod @map("payment_method")
   paymentStatus PaymentStatus @map("payment_status")
   recordedById  String        @map("recorded_by")

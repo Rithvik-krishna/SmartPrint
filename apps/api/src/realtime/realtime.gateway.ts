@@ -30,11 +30,10 @@ export class RealtimeGateway {
       authToken ||
       (headerAuth?.startsWith('Bearer ') ? headerAuth.slice(7) : undefined);
 
-    if (!raw) return null;
+    const secret = process.env.JWT_SECRET;
+    if (!raw || !secret || secret.length < 32) return null;
     try {
-      const payload = this.jwtService.verify(raw, {
-        secret: process.env.JWT_SECRET || 'smartprint-dev-secret',
-      });
+      const payload = this.jwtService.verify(raw, { secret });
       return payload.sub ?? null;
     } catch {
       return null;

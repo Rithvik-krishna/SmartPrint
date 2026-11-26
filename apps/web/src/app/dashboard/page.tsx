@@ -23,7 +23,9 @@ import {
   getAllowedNextStatuses,
   isTerminalOrderStatus,
   OrderStatus,
+  paiseToRupees,
   PricingPolicy,
+  rupeesToPaise,
   ShopPricingConfig,
   suggestShopSlug,
   validateShopSlug,
@@ -57,14 +59,14 @@ interface OrderItem {
   orderCode: string;
   ticketNumber: number;
   customerReference?: string;
-  totalAmount: number;
+  totalAmountPaise: number;
   orderStatus: string;
   paymentStatus: string;
   queuePosition: number;
   notes?: string;
   createdAt: string;
   documents: OrderDoc[];
-  payments: { amount: number; paymentMethod: string }[];
+  payments: { amountPaise: number; paymentMethod: string }[];
 }
 
 interface DashboardStats {
@@ -74,7 +76,7 @@ interface DashboardStats {
   readyForCollection: number;
   completedOrders: number;
   unpaidOrders: number;
-  totalCollectedToday: number;
+  totalCollectedTodayPaise: number;
 }
 
 export default function DashboardPage() {
@@ -234,7 +236,7 @@ export default function DashboardPage() {
     await apiFetch(`/orders/${paymentOrder.id}/payments`, {
       method: 'POST',
       body: JSON.stringify({
-        amount: parseFloat(payAmount),
+        amountPaise: rupeesToPaise(parseFloat(payAmount)),
         paymentMethod: payMethod,
       }),
     });
@@ -464,7 +466,10 @@ export default function DashboardPage() {
               { label: 'Ready', value: stats.readyForCollection },
               { label: 'Completed', value: stats.completedOrders },
               { label: 'Unpaid', value: stats.unpaidOrders },
-              { label: 'Collected', value: `₹${stats.totalCollectedToday.toFixed(0)}` },
+              {
+                label: 'Collected',
+                value: `₹${paiseToRupees(stats.totalCollectedTodayPaise).toFixed(0)}`,
+              },
             ].map((s) => (
               <div
                 key={s.label}
@@ -524,8 +529,9 @@ export default function DashboardPage() {
           ) : (
             <div className="divide-y divide-slate-200">
               {orders.map((order) => {
-                const paid = order.payments.reduce((s, p) => s + p.amount, 0);
-                const balance = Math.max(0, order.totalAmount - paid);
+                const paidPaise = order.payments.reduce((s, p) => s + p.amountPaise, 0);
+                const balancePaise = Math.max(0, order.totalAmountPaise - paidPaise);
+                const balance = paiseToRupees(balancePaise);
                 const isNext = order.id === nextEligibleId;
                 const allowedNext = getAllowedNextStatuses(
                   order.orderStatus as OrderStatus,
@@ -569,8 +575,9 @@ export default function DashboardPage() {
                           )}
                         </div>
                         <p className="mt-1 text-xs text-slate-500">
-                          {order.customerReference} • ₹{order.totalAmount.toFixed(2)} total
-                          {balance > 0 && ` (₹${balance.toFixed(2)} due)`}
+                          {order.customerReference} • ₹
+                          {paiseToRupees(order.totalAmountPaise).toFixed(2)} total
+                          {balancePaise > 0 && ` (₹${balance.toFixed(2)} due)`}
                           {order.notes && ` • Note: "${order.notes}"`}
                         </p>
                       </div>

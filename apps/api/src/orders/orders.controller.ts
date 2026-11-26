@@ -97,9 +97,15 @@ class AdjustPriceDto {
 }
 
 class RecordPaymentDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  amountPaise?: number;
+
+  @IsOptional()
   @IsNumber()
   @Min(0.01)
-  amount!: number;
+  amount?: number;
 
   @IsEnum(PaymentMethod)
   paymentMethod!: PaymentMethod;

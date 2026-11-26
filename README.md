@@ -15,7 +15,17 @@ QR-based multi-tenant printing shop management SaaS platform. See [PRD.md](./PRD
 docker compose up -d
 # Set DATABASE_URL="postgresql://smartprint:smartprint@localhost:5432/smartprint?schema=public"
 npm run prisma:generate
-npm run prisma:migrate
+npx prisma migrate deploy --schema=apps/api/prisma/schema.prisma
+```
+
+### Real-Postgres Gate Tests (`TEST_DATABASE_URL`)
+```bash
+# Run real-Postgres version/concurrency & migration proof (empty DB + seeded pre-Milestone-A DB):
+npm run test:pg
+# Check migration status:
+npx prisma migrate status --schema=apps/api/prisma/schema.prisma
+# If resolving an already-initialized DB:
+npx prisma migrate resolve --applied 00000000000000_init --schema=apps/api/prisma/schema.prisma
 ```
 
 ### Option 2: Quick Local Dev (PGlite — zero external install)
