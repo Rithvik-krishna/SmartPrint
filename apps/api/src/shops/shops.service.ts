@@ -198,6 +198,43 @@ export class ShopsService {
     };
   }
 
+  async addStaffMember(
+    shopId: string,
+    ownerId: string,
+    data: { email: string; role: 'OWNER' | 'OPERATOR' },
+  ) {
+    const shop = await this.assertShopAccess(shopId, ownerId);
+    if (shop.ownerId !== ownerId) {
+      throw new ForbiddenException('Only the shop owner can manage staff');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: data.email.toLowerCase() },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const staff = await this.prisma.shopStaff.upsert({
+      where: { shopId_userId: { shopId, userId: user.id } },
+      update: { role: data.role },
+      create: { shopId, userId: user.id, role: data.role },
+    });
+
+    await this.prisma.activityLog.create({
+      data: {
+        shopId,
+        userId: ownerId,
+        action: 'SHOP_STAFF_ADDED',
+        entityType: 'ShopStaff',
+        entityId: staff.id,
+        metadata: { staffUserId: user.id, role: data.role },
+      },
+    });
+
+    return staff;
+  }
+
   async assertShopAccess(shopId: string, userId: string) {
     const shop = await this.prisma.shop.findUnique({
       where: { id: shopId },

@@ -10,7 +10,7 @@ async function registerUserAndShop(request: any, suffix: string) {
   const regRes = await request.post(`${API_URL}/auth/register`, {
     data: {
       name: `Owner ${suffix}`,
-      email: `owner-${suffix}@smartprint.test`,
+      email: `e2e-${suffix}@smartprint.test`,
       password: 'password123',
     },
   });
@@ -21,7 +21,7 @@ async function registerUserAndShop(request: any, suffix: string) {
     headers: { Authorization: `Bearer ${accessToken}` },
     data: {
       name: `Shop ${suffix}`,
-      slug: `shop-${suffix}`,
+      slug: `e2e-shop-${suffix}`,
     },
   });
   expect(shopRes.ok()).toBeTruthy();
@@ -29,8 +29,8 @@ async function registerUserAndShop(request: any, suffix: string) {
   return { accessToken, shop };
 }
 
-test.describe('Milestone A: Correctness, Security & UX', () => {
-  test('landing page has zero horizontal overflow at 360x640 and no dead order-ID tracker', async ({
+test.describe('Milestone A.1: Focused E2E Tests', () => {
+  test('landing page has zero horizontal overflow at 360x640 and hides order-ID tracker', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 640 });
@@ -43,143 +43,134 @@ test.describe('Milestone A: Correctness, Security & UX', () => {
     await expect(page.getByText('Track Your Print Order')).toHaveCount(0);
   });
 
-  test('token enumeration returns 404, signed URLs enforce ownership & no-store, state machine & price snapshot immutability hold', async ({
+  test('sequential orderCode enumeration returns 404 on tracking API', async ({ request }) => {
+    const unique = `${Date.now().toString().slice(-6)}-enum`;
+    const { shop } = await registerUserAndShop(request, unique);
+    const uploadRes = await request.post(`${API_URL}/documents/upload/${shop.id}`, {
+      multipart: {
+        file: { name: 'doc.pdf', mimeType: 'application/pdf', buffer: MINIMAL_PDF },
+      },
+    });
+    const doc = await uploadRes.json();
+
+    const orderRes = await request.post(`${API_URL}/orders`, {
+      data: {
+        shopId: shop.id,
+        items: [
+          {
+            documentId: doc.id,
+            colourMode: 'BW',
+            duplexMode: 'SINGLE_SIDED',
+            paperSize: 'A4',
+            orientation: 'PORTRAIT',
+            copies: 1,
+          },
+        ],
+      },
+    });
+    const order = await orderRes.json();
+
+    const enumRes = await request.get(`${API_URL}/orders/track/${order.orderCode}`);
+    expect(enumRes.status()).toBe(404);
+  });
+
+  test('signed document URLs enforce shop ownership, no-store, and reject tampering', async ({
     request,
-    page,
   }) => {
-    const unique = `${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`;
+    const unique = `${Date.now().toString().slice(-6)}-sig`;
     const tenantA = await registerUserAndShop(request, `a-${unique}`);
     const tenantB = await registerUserAndShop(request, `b-${unique}`);
 
-    // Upload document to Tenant A
     const uploadRes = await request.post(`${API_URL}/documents/upload/${tenantA.shop.id}`, {
       multipart: {
-        file: {
-          name: 'test.pdf',
-          mimeType: 'application/pdf',
-          buffer: MINIMAL_PDF,
-        },
+        file: { name: 'priv.pdf', mimeType: 'application/pdf', buffer: MINIMAL_PDF },
       },
     });
-    expect(uploadRes.ok()).toBeTruthy();
     const doc = await uploadRes.json();
 
-    // Idempotent order submission (same idempotencyKey twice -> 1 order, same ticketNumber)
-    const idempotencyKey = `idem-${unique}`;
-    const orderPayload = {
-      shopId: tenantA.shop.id,
-      customerReference: 'Test User',
-      idempotencyKey,
-      items: [
-        {
-          documentId: doc.id,
-          colourMode: 'BW',
-          duplexMode: 'SINGLE_SIDED',
-          paperSize: 'A4',
-          orientation: 'PORTRAIT',
-          copies: 2,
-        },
-      ],
-    };
-
-    const order1Res = await request.post(`${API_URL}/orders`, { data: orderPayload });
-    expect(order1Res.ok()).toBeTruthy();
-    const order1 = await order1Res.json();
-
-    const order2Res = await request.post(`${API_URL}/orders`, { data: orderPayload });
-    expect(order2Res.ok()).toBeTruthy();
-    const order2 = await order2Res.json();
-
-    expect(order2.id).toBe(order1.id);
-    expect(order2.ticketNumber).toBe(order1.ticketNumber);
-    expect(order1.publicToken.length).toBeGreaterThanOrEqual(24);
-    expect(order1.totalAmountPaise).toBe(400); // 1p * ₹2 (200p) * 2 copies = 400p
-
-    // A1: Sequential orderCode returns 404 on /orders/track/:token
-    const enumRes = await request.get(`${API_URL}/orders/track/${order1.orderCode}`);
-    expect(enumRes.status()).toBe(404);
-
-    // Valid publicToken returns 200
-    const validTrackRes = await request.get(`${API_URL}/orders/track/${order1.publicToken}`);
-    expect(validTrackRes.ok()).toBeTruthy();
-
-    // A7: Cross-tenant document access denied (403)
-    const crossSignedRes = await request.get(`${API_URL}/documents/${doc.id}/signed-url`, {
+    const crossRes = await request.get(`${API_URL}/documents/${doc.id}/signed-url`, {
       headers: { Authorization: `Bearer ${tenantB.accessToken}` },
     });
-    expect(crossSignedRes.status()).toBe(403);
+    expect(crossRes.status()).toBe(403);
 
-    const crossPreviewRes = await request.get(`${API_URL}/documents/${doc.id}/preview`, {
-      headers: { Authorization: `Bearer ${tenantB.accessToken}` },
-    });
-    expect(crossPreviewRes.status()).toBe(403);
-
-    // Valid signed URL works with Cache-Control: no-store, and tampered sig is 401
     const signedRes = await request.get(`${API_URL}/documents/${doc.id}/signed-url`, {
       headers: { Authorization: `Bearer ${tenantA.accessToken}` },
     });
     expect(signedRes.ok()).toBeTruthy();
-    const { url: signedPath, expiresInSeconds } = await signedRes.json();
+    const { url, expiresInSeconds } = await signedRes.json();
     expect(expiresInSeconds).toBeLessThanOrEqual(300);
 
-    const fileRes = await request.get(`${API_URL}${signedPath}`);
+    const fileRes = await request.get(`${API_URL}${url}`);
     expect(fileRes.ok()).toBeTruthy();
     expect(fileRes.headers()['cache-control']).toBe('no-store');
 
-    const tamperedRes = await request.get(`${API_URL}${signedPath}tamper`);
-    expect(tamperedRes.status()).toBe(401);
+    const tampered = await request.get(`${API_URL}${url}x`);
+    expect(tampered.status()).toBe(401);
+  });
 
-    // A6: Update shop pricing -> existing order's snapshot & totalAmountPaise remain unchanged
-    const priceUpdateRes = await request.patch(`${API_URL}/shops/${tenantA.shop.id}`, {
-      headers: { Authorization: `Bearer ${tenantA.accessToken}` },
+  test('price snapshot remains immutable after shop pricing update', async ({ request }) => {
+    const unique = `${Date.now().toString().slice(-6)}-snap`;
+    const { accessToken, shop } = await registerUserAndShop(request, unique);
+    const uploadRes = await request.post(`${API_URL}/documents/upload/${shop.id}`, {
+      multipart: {
+        file: { name: 'snap.pdf', mimeType: 'application/pdf', buffer: MINIMAL_PDF },
+      },
+    });
+    const doc = await uploadRes.json();
+
+    const order = await (
+      await request.post(`${API_URL}/orders`, {
+        data: {
+          shopId: shop.id,
+          items: [
+            {
+              documentId: doc.id,
+              colourMode: 'BW',
+              duplexMode: 'SINGLE_SIDED',
+              paperSize: 'A4',
+              orientation: 'PORTRAIT',
+              copies: 2,
+            },
+          ],
+        },
+      })
+    ).json();
+    expect(order.totalAmountPaise).toBe(400);
+
+    await request.patch(`${API_URL}/shops/${shop.id}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
       data: {
         pricingConfig: {
           policy: 'PER_PAGE_SIDE',
           rates: {
-            A4_BW_SINGLE: 99,
-            A4_BW_DOUBLE: 99,
-            A4_COLOUR_SINGLE: 99,
-            A4_COLOUR_DOUBLE: 99,
-            A3_BW_SINGLE: 99,
-            A3_BW_DOUBLE: 99,
-            A3_COLOUR_SINGLE: 99,
-            A3_COLOUR_DOUBLE: 99,
+            A4_BW_SINGLE: 50,
+            A4_BW_DOUBLE: 80,
+            A4_COLOUR_SINGLE: 100,
+            A4_COLOUR_DOUBLE: 180,
+            A3_BW_SINGLE: 90,
+            A3_BW_DOUBLE: 150,
+            A3_COLOUR_SINGLE: 200,
+            A3_COLOUR_DOUBLE: 350,
           },
         },
       },
     });
-    expect(priceUpdateRes.ok()).toBeTruthy();
 
-    const afterPricingTrack = await request.get(
-      `${API_URL}/orders/track/${order1.publicToken}`,
-    );
-    const afterPricingBody = await afterPricingTrack.json();
-    expect(afterPricingBody.totalAmountPaise).toBe(400);
+    const tracked = await (
+      await request.get(`${API_URL}/orders/track/${order.publicToken}`)
+    ).json();
+    expect(tracked.totalAmountPaise).toBe(400);
+  });
 
-    // A3: State machine valid & invalid transitions
-    const invalidTrans = await request.patch(`${API_URL}/orders/${order1.id}/status`, {
-      headers: { Authorization: `Bearer ${tenantA.accessToken}` },
-      data: { status: 'COMPLETED' },
-    });
-    expect(invalidTrans.status()).toBe(400);
+  test('customer submission redirects to publicToken, shows one-time banner, sets privacy headers, and shows price adjustment', async ({
+    request,
+    page,
+  }) => {
+    const unique = `${Date.now().toString().slice(-6)}-ui`;
+    const { accessToken, shop } = await registerUserAndShop(request, unique);
 
-    const toPrinting = await request.patch(`${API_URL}/orders/${order1.id}/status`, {
-      headers: { Authorization: `Bearer ${tenantA.accessToken}` },
-      data: { status: 'PRINTING' },
-    });
-    expect(toPrinting.ok()).toBeTruthy();
-
-    // Non-financial revert-status works
-    const reverted = await request.post(`${API_URL}/orders/${order1.id}/revert-status`, {
-      headers: { Authorization: `Bearer ${tenantA.accessToken}` },
-    });
-    expect(reverted.ok()).toBeTruthy();
-    const revertedBody = await reverted.json();
-    expect(revertedBody.orderStatus).toBe('WAITING_IN_QUEUE');
-
-    // UI check: customer storefront submits -> one-time submitted banner shows once and disappears on reload
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`/shop/${tenantA.shop.slug}`, { waitUntil: 'networkidle' });
+    await page.goto(`/shop/${shop.slug}`, { waitUntil: 'networkidle' });
     await page.locator('input[type="file"]').setInputFiles({
       name: 'ui-test.pdf',
       mimeType: 'application/pdf',
@@ -187,15 +178,38 @@ test.describe('Milestone A: Correctness, Security & UX', () => {
     });
     await page.getByRole('button', { name: /Submit Print Order/i }).click();
     await page.waitForURL('**/track/**', { timeout: 15_000 });
-    expect(page.url()).not.toContain('submitted=1');
-    expect(page.url()).not.toContain('SP-');
 
+    const trackUrl = page.url();
+    expect(trackUrl).not.toContain('submitted=1');
+    expect(trackUrl).not.toContain('SP-');
+
+    const publicToken = trackUrl.split('/track/')[1];
     await expect(
       page.getByText('Your printing order has been submitted!'),
     ).toBeVisible();
-    await page.reload({ waitUntil: 'networkidle' });
+
+    // Verify page response headers on /track/<publicToken>
+    const docResp = await page.reload({ waitUntil: 'networkidle' });
+    expect(docResp?.headers()['referrer-policy']).toBe('no-referrer');
+    expect(docResp?.headers()['x-robots-tag']).toBe('noindex');
+
+    // Banner disappears on reload
     await expect(
       page.getByText('Your printing order has been submitted!'),
     ).toHaveCount(0);
+
+    // Owner adds price adjustment -> visible to customer with reason
+    const tracked = await (
+      await request.get(`${API_URL}/orders/track/${publicToken}`)
+    ).json();
+
+    await request.post(`${API_URL}/orders/${tracked.id}/adjust-price`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      data: { amountPaise: 1000, reason: 'Spiral binding' },
+    });
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.getByText('Spiral binding')).toBeVisible();
+    await expect(page.getByText('₹12.00', { exact: true })).toBeVisible();
   });
 });

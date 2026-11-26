@@ -101,6 +101,20 @@ export class OrdersService {
     });
 
     if (docs.length !== docIds.length) {
+      if (cleanIdempotencyKey) {
+        const existing = await this.prisma.order.findUnique({
+          where: {
+            shopId_idempotencyKey: {
+              shopId: shop.id,
+              idempotencyKey: cleanIdempotencyKey,
+            },
+          },
+          include: ORDER_INCLUDE_FOR_STAFF,
+        });
+        if (existing) {
+          return existing;
+        }
+      }
       throw new BadRequestException(
         'One or more documents are invalid or already attached to an order',
       );
@@ -119,90 +133,110 @@ export class OrdersService {
     const subtotalRupees = paiseToRupees(subtotalPaise);
     const publicToken = randomBytes(24).toString('base64url');
 
-    const createdOrder = await this.prisma.$transaction(async (tx) => {
-      const updatedShop = await tx.shop.update({
-        where: { id: shop.id },
-        data: { lastTicketNumber: { increment: 1 } },
-      });
+    let createdOrder;
+    try {
+      createdOrder = await this.prisma.$transaction(async (tx) => {
+        const updatedShop = await tx.shop.update({
+          where: { id: shop.id },
+          data: { lastTicketNumber: { increment: 1 } },
+        });
 
-      const ticketNumber = updatedShop.lastTicketNumber;
-      const prefix =
-        shop.slug.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || 'SP';
-      const shopTag = shop.id.slice(-3).toUpperCase();
-      const orderCode = `SP-${prefix}${shopTag}-${String(ticketNumber).padStart(4, '0')}`;
+        const ticketNumber = updatedShop.lastTicketNumber;
+        const prefix =
+          shop.slug.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4).toUpperCase() || 'SP';
+        const shopTag = shop.id.slice(-3).toUpperCase();
+        const orderCode = `SP-${prefix}${shopTag}-${String(ticketNumber).padStart(4, '0')}`;
 
-      const queueCount = await tx.order.count({
-        where: {
-          shopId: shop.id,
-          orderStatus: { in: ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING'] },
-        },
-      });
-
-      const order = await tx.order.create({
-        data: {
-          shopId: shop.id,
-          orderCode,
-          publicToken,
-          idempotencyKey: cleanIdempotencyKey ?? null,
-          ticketNumber,
-          customerReference: data.customerReference?.trim() || `Customer #${ticketNumber}`,
-          subtotal: subtotalRupees,
-          totalAmount: subtotalRupees,
-          subtotalPaise,
-          totalAmountPaise: subtotalPaise,
-          orderStatus: 'WAITING_IN_QUEUE',
-          paymentStatus: 'UNPAID',
-          queuePosition: queueCount + 1,
-          notes: data.notes,
-        },
-      });
-
-      for (const { item, calc } of itemCalculations) {
-        await tx.document.update({
-          where: { id: item.documentId },
-          data: {
-            orderId: order.id,
-            colourMode: item.colourMode,
-            duplexMode: item.duplexMode,
-            paperSize: item.paperSize,
-            orientation: item.orientation,
-            copies: Math.max(1, Math.floor(item.copies || 1)),
-            pageRange: item.pageRange || null,
-            estimatedPrice: paiseToRupees(calc.totalPricePaise),
-            unitPricePaise: calc.unitPricePaise,
-            totalPricePaise: calc.totalPricePaise,
-            pricingSnapshot: calc.snapshot as unknown as Prisma.InputJsonValue,
+        const queueCount = await tx.order.count({
+          where: {
+            shopId: shop.id,
+            orderStatus: { in: ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING'] },
           },
         });
-      }
 
-      await tx.collection.create({
-        data: {
-          orderId: order.id,
-          collectionStatus: 'PENDING',
-          collectionReference: `COL-${orderCode}`,
-        },
-      });
-
-      await tx.activityLog.create({
-        data: {
-          shopId: shop.id,
-          action: 'ORDER_CREATED',
-          entityType: 'Order',
-          entityId: order.id,
-          metadata: {
+        const order = await tx.order.create({
+          data: {
+            shopId: shop.id,
+            orderCode,
+            publicToken,
+            idempotencyKey: cleanIdempotencyKey ?? null,
             ticketNumber,
+            customerReference: data.customerReference?.trim() || `Customer #${ticketNumber}`,
+            subtotal: subtotalRupees,
+            totalAmount: subtotalRupees,
             subtotalPaise,
-            documentCount: itemCalculations.length,
+            totalAmountPaise: subtotalPaise,
+            orderStatus: 'WAITING_IN_QUEUE',
+            paymentStatus: 'UNPAID',
+            queuePosition: queueCount + 1,
+            notes: data.notes,
           },
-        },
-      });
+        });
 
-      return tx.order.findUnique({
-        where: { id: order.id },
-        include: ORDER_INCLUDE_FOR_STAFF,
-      });
-    });
+        for (const { item, calc } of itemCalculations) {
+          await tx.document.update({
+            where: { id: item.documentId },
+            data: {
+              orderId: order.id,
+              colourMode: item.colourMode,
+              duplexMode: item.duplexMode,
+              paperSize: item.paperSize,
+              orientation: item.orientation,
+              copies: Math.max(1, Math.floor(item.copies || 1)),
+              pageRange: item.pageRange || null,
+              estimatedPrice: paiseToRupees(calc.totalPricePaise),
+              unitPricePaise: calc.unitPricePaise,
+              totalPricePaise: calc.totalPricePaise,
+              pricingSnapshot: calc.snapshot as unknown as Prisma.InputJsonValue,
+            },
+          });
+        }
+
+        await tx.collection.create({
+          data: {
+            orderId: order.id,
+            collectionStatus: 'PENDING',
+            collectionReference: `COL-${orderCode}`,
+          },
+        });
+
+        await tx.activityLog.create({
+          data: {
+            shopId: shop.id,
+            action: 'ORDER_CREATED',
+            entityType: 'Order',
+            entityId: order.id,
+            metadata: {
+              ticketNumber,
+              subtotalPaise,
+              documentCount: itemCalculations.length,
+            },
+          },
+        });
+
+        return tx.order.findUnique({
+          where: { id: order.id },
+          include: ORDER_INCLUDE_FOR_STAFF,
+        });
+      }, { maxWait: 20000, timeout: 20000 });
+    } catch (err: unknown) {
+      const prismaErr = err as { code?: string };
+      if (prismaErr?.code === 'P2002' && cleanIdempotencyKey) {
+        const existing = await this.prisma.order.findUnique({
+          where: {
+            shopId_idempotencyKey: {
+              shopId: shop.id,
+              idempotencyKey: cleanIdempotencyKey,
+            },
+          },
+          include: ORDER_INCLUDE_FOR_STAFF,
+        });
+        if (existing) {
+          return existing;
+        }
+      }
+      throw err;
+    }
 
     this.realtime.emitOrderCreated(shop.id, createdOrder);
 
@@ -436,15 +470,27 @@ export class OrdersService {
 
   /**
    * Reverts ONLY the last non-financial order status transition.
-   * Payments are never reverted or deleted.
+   * Cannot reopen COLLECTED, COMPLETED, or CANCELLED orders that have any payment recorded.
    */
   async revertLastStatus(orderId: string, userId: string) {
-    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { payments: true },
+    });
     if (!order) {
       throw new NotFoundException('Order not found');
     }
 
     await this.assertShopAccess(order.shopId, userId);
+
+    if (
+      ['COLLECTED', 'COMPLETED', 'CANCELLED'].includes(order.orderStatus) &&
+      order.payments.length > 0
+    ) {
+      throw new BadRequestException(
+        'Cannot reopen a collected, completed, or cancelled order that has recorded payments',
+      );
+    }
 
     const lastStatusLog = await this.prisma.activityLog.findFirst({
       where: {
@@ -515,7 +561,13 @@ export class OrdersService {
       throw new NotFoundException('Order not found');
     }
 
-    await this.assertShopAccess(order.shopId, userId);
+    const shop = await this.assertShopAccess(order.shopId, userId);
+    const isOwner =
+      shop.ownerId === userId ||
+      shop.staff.some((s) => s.userId === userId && s.role === 'OWNER');
+    if (!isOwner) {
+      throw new ForbiddenException('Only shop owners can adjust order prices');
+    }
 
     const basePaise =
       order.subtotalPaise > 0

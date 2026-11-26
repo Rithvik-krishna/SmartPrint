@@ -10,10 +10,19 @@
     "dev:api": "npm run start:dev --workspace=apps/api",
     "dev:web": "npm run dev --workspace=apps/web",
     "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/api && npm run build --workspace=apps/web",
+    "lint": "eslint packages/shared/src apps/api/src apps/web/src",
+    "typecheck": "tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
+    "test:unit": "npm test --workspace=packages/shared",
+    "test:api": "node --env-file=apps/api/.env --test tests/api/milestone-a1.test.mjs",
+    "test:e2e": "playwright test",
+    "verify": "npm run lint && npm run typecheck && npm run test:unit && npm run test:api && npm run build",
     "prisma:generate": "npm run prisma:generate --workspace=apps/api",
     "prisma:migrate": "npm run prisma:migrate --workspace=apps/api"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1"
+    "@eslint/js": "^9.39.4",
+    "@playwright/test": "^1.59.1",
+    "eslint": "^9.39.4",
+    "typescript-eslint": "^8.57.1"
   }
 }

@@ -7,8 +7,10 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import { Response } from 'express';
 import {
   IsArray,
   IsBoolean,
@@ -118,7 +120,13 @@ export class OrdersController {
 
   @UseGuards(TrackRateLimitGuard)
   @Get('track/:publicToken')
-  trackOrder(@Param('publicToken') publicToken: string) {
+  trackOrder(
+    @Param('publicToken') publicToken: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Robots-Tag', 'noindex');
+    res.setHeader('Cache-Control', 'no-store');
     return this.ordersService.trackOrderByPublicToken(publicToken);
   }
 

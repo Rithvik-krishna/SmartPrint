@@ -106,6 +106,16 @@ export class ShopsController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post(':id/staff')
+  addStaff(
+    @Param('id') id: string,
+    @Req() req: { user: { userId: string } },
+    @Body() dto: { email: string; role: 'OWNER' | 'OPERATOR' },
+  ) {
+    return this.shopsService.addStaffMember(id, req.user.userId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get(':id/qrcode')
   getQrCode(
     @Param('id') id: string,

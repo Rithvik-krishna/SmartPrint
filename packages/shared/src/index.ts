@@ -245,7 +245,7 @@ export function calculateDocumentPricePaise(
   const singleRatePaise = rupeesToPaise(singleRateRupees);
   const doubleRatePaise = rupeesToPaise(doubleRateRupees);
 
-  let perCopyPaise = 0;
+  let perCopyPaise: number;
   if (!isDouble) {
     perCopyPaise = selectedPages * singleRatePaise;
   } else if (policy === 'PER_PHYSICAL_SHEET') {

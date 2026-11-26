@@ -167,7 +167,10 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (!activeShop) return;
-    const socket = io(API_URL, { transports: ['websocket', 'polling'] });
+    const socket = io(API_URL, {
+      transports: ['websocket', 'polling'],
+      auth: { token: getAuthToken() },
+    });
     socket.emit('join-shop', { shopId: activeShop.id });
     socket.on('order:created', () => loadQueue(activeShop.id));
     socket.on('order:updated', () => loadQueue(activeShop.id));

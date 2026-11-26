@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ForbiddenException,
   UnauthorizedException,
+  OnModuleInit,
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -22,22 +23,34 @@ const MAX_SIGNED_URL_TTL_SECONDS = 300; // 5 minutes max
 const DEFAULT_SIGNED_URL_TTL_SECONDS = 240; // 4 minutes
 
 @Injectable()
-export class DocumentsService {
+export class DocumentsService implements OnModuleInit {
   private readonly storageDir: string;
+  private readonly signingSecret: string;
 
   constructor(private readonly prisma: PrismaService) {
+    const secret = process.env.DOCUMENT_SIGNING_SECRET;
+    if (!secret || secret.length < 32) {
+      throw new Error(
+        'DOCUMENT_SIGNING_SECRET env variable is required and must be at least 32 characters long.',
+      );
+    }
+    this.signingSecret = secret;
     this.storageDir = path.resolve(process.env.STORAGE_DIR || './uploads');
     if (!fs.existsSync(this.storageDir)) {
       fs.mkdirSync(this.storageDir, { recursive: true });
     }
   }
 
+  onModuleInit() {
+    if (!this.signingSecret || this.signingSecret.length < 32) {
+      throw new Error(
+        'DOCUMENT_SIGNING_SECRET env variable is required and must be at least 32 characters long.',
+      );
+    }
+  }
+
   private getSigningSecret(): string {
-    return (
-      process.env.DOCUMENT_SIGNING_SECRET ||
-      process.env.JWT_SECRET ||
-      'smartprint-dev-secret'
-    );
+    return this.signingSecret;
   }
 
   private signPayload(documentId: string, shopId: string, expires: number): string {
