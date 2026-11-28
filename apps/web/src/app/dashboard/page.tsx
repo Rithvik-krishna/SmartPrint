@@ -41,7 +41,7 @@ import {
   validateShopSlug,
   WAIT_TIME_THRESHOLDS,
 } from '@smartprint/shared';
-import { API_URL, apiFetch, getAuthToken, setAuthToken } from '@/lib/api';
+import { API_URL, apiFetch, getAuthToken, getCached, invalidateCache, setAuthToken } from '@/lib/api';
 
 type QueueView = 'active' | 'ready' | 'unpaid' | 'completed' | 'all';
 
@@ -291,6 +291,13 @@ export default function DashboardPage() {
     };
   }, []);
 
+  const queueViewRef = useRef(queueView);
+  const pageRef = useRef(page);
+  const soundEnabledRef = useRef(soundEnabled);
+  queueViewRef.current = queueView;
+  pageRef.current = page;
+  soundEnabledRef.current = soundEnabled;
+
   const loadQueue = useCallback(
     async (shopId: string, view: QueueView = queueView, targetPage = page) => {
       const data = await apiFetch<{
@@ -306,6 +313,8 @@ export default function DashboardPage() {
     },
     [queueView, page],
   );
+  const loadQueueRef = useRef(loadQueue);
+  loadQueueRef.current = loadQueue;
 
   // B8: Tab title badge
   useEffect(() => {
@@ -321,19 +330,52 @@ export default function DashboardPage() {
       return;
     }
 
+    const savedId = localStorage.getItem('smartprint_active_shop_id');
+    const cachedMe = getCached<{ id: string }>('/auth/me');
+    const cachedShops = getCached<Shop[]>('/shops/my');
+    const cachedChosen =
+      cachedShops && cachedShops.length > 0
+        ? cachedShops.find((s) => s.id === savedId) || cachedShops[0]
+        : null;
+    const cachedQueue = cachedChosen
+      ? getCached<{
+          orders: OrderItem[];
+          counts: Record<QueueView, number>;
+          stats: DashboardStats;
+          pagination?: PaginationInfo;
+        }>(`/orders/shop/${cachedChosen.id}?view=active&page=1&pageSize=20`)
+      : null;
+
+    if (cachedMe && cachedShops && cachedChosen && cachedQueue) {
+      setCurrentUserId(cachedMe.id);
+      setShops(cachedShops);
+      setActiveShop(cachedChosen);
+      setOrders(cachedQueue.orders);
+      if (cachedQueue.counts) setCounts(cachedQueue.counts);
+      setStats(cachedQueue.stats);
+      if (cachedQueue.pagination) setPagination(cachedQueue.pagination);
+      setLoading(false);
+    }
+
+    const queuePrefetch = savedId
+      ? loadQueueRef.current(savedId, 'active', 1).catch(() => null)
+      : Promise.resolve(null);
+
     Promise.all([
       apiFetch<{ id: string }>('/auth/me'),
       apiFetch<Shop[]>('/shops/my'),
+      queuePrefetch,
     ])
       .then(([me, myShops]) => {
         setCurrentUserId(me.id);
         setShops(myShops);
         if (myShops.length > 0) {
-          const savedId = localStorage.getItem('smartprint_active_shop_id');
           const chosen = myShops.find((s) => s.id === savedId) || myShops[0];
           setActiveShop(chosen);
           localStorage.setItem('smartprint_active_shop_id', chosen.id);
-          return loadQueue(chosen.id, 'active', 1);
+          if (chosen.id !== savedId) {
+            return loadQueueRef.current(chosen.id, 'active', 1);
+          }
         } else {
           setShowCreateShop(true);
         }
@@ -345,8 +387,9 @@ export default function DashboardPage() {
       .finally(() => setLoading(false));
   }, [router]);
 
+  const activeShopId = activeShop?.id;
   useEffect(() => {
-    if (!activeShop) return;
+    if (!activeShopId) return;
     const socket = io(API_URL, {
       transports: ['websocket', 'polling'],
       auth: { token: getAuthToken() },
@@ -354,12 +397,12 @@ export default function DashboardPage() {
 
     socket.on('connect', () => {
       setSocketConnected(true);
-      socket.emit('join-shop', { shopId: activeShop.id });
+      socket.emit('join-shop', { shopId: activeShopId });
     });
     socket.on('disconnect', () => setSocketConnected(false));
 
     socket.on('order:created', (newOrder: OrderItem) => {
-      if (soundEnabled) playBeep();
+      if (soundEnabledRef.current) playBeep();
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         new Notification(`New Print Order #${newOrder?.ticketNumber || ''}`, {
           body: newOrder?.customerReference || 'Customer submitted documents',
@@ -375,15 +418,17 @@ export default function DashboardPage() {
           });
         }, 5000);
       }
-      loadQueue(activeShop.id, queueView, page);
+      loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current);
     });
 
-    socket.on('order:updated', () => loadQueue(activeShop.id, queueView, page));
+    socket.on('order:updated', () =>
+      loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current),
+    );
 
     // Polling fallback if socket drops
     const poll = setInterval(() => {
       if (!socket.connected) {
-        loadQueue(activeShop.id, queueView, page);
+        loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current);
       }
     }, 10_000);
 
@@ -391,7 +436,7 @@ export default function DashboardPage() {
       clearInterval(poll);
       socket.disconnect();
     };
-  }, [activeShop, queueView, page, soundEnabled, loadQueue]);
+  }, [activeShopId]);
 
   const showUndoToast = (order: OrderItem, newStatus: string) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
@@ -442,6 +487,7 @@ export default function DashboardPage() {
       method: 'PATCH',
       body: JSON.stringify({ isOpen: !(activeShop.isOpen !== false) }),
     });
+    invalidateCache('/shops/my');
     setActiveShop(updated);
     setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   };
@@ -462,6 +508,7 @@ export default function DashboardPage() {
       method: 'PATCH',
       body: JSON.stringify({ isPaused: nextPaused, pauseMessage: msg }),
     });
+    invalidateCache('/shops/my');
     setActiveShop(updated);
     setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   };
@@ -483,6 +530,7 @@ export default function DashboardPage() {
           address: shopAddress || undefined,
         }),
       });
+      invalidateCache('/shops/my');
       setShops((prev) => [created, ...prev]);
       setActiveShop(created);
       localStorage.setItem('smartprint_active_shop_id', created.id);

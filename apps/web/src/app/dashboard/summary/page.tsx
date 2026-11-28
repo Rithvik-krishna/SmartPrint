@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { paiseToRupees } from '@smartprint/shared';
 import { ArrowLeft, Download } from 'lucide-react';
-import { API_URL, apiFetch, getAuthToken } from '@/lib/api';
+import { API_URL, apiFetch, getAuthToken, getCached } from '@/lib/api';
 
 interface SummaryData {
   date: string;
@@ -37,17 +37,44 @@ export default function TodaySummaryPage() {
       router.push('/login');
       return;
     }
-    apiFetch<{ id: string; name: string }[]>('/shops/my').then(async (shops) => {
+
+    const activeId = localStorage.getItem('smartprint_active_shop_id');
+    const cachedShops = getCached<{ id: string; name: string }[]>('/shops/my');
+    const cachedChosen =
+      cachedShops && cachedShops.length > 0
+        ? cachedShops.find((s) => s.id === activeId) || cachedShops[0]
+        : null;
+    const cachedSummary = cachedChosen
+      ? getCached<SummaryData>(`/orders/shop/${cachedChosen.id}/summary`)
+      : null;
+
+    if (cachedChosen && cachedSummary) {
+      setShopId(cachedChosen.id);
+      setShopName(cachedChosen.name);
+      setSummary(cachedSummary);
+    }
+
+    const summaryPrefetch = activeId
+      ? apiFetch<SummaryData>(`/orders/shop/${activeId}/summary`).catch(() => null)
+      : Promise.resolve(null);
+
+    Promise.all([
+      apiFetch<{ id: string; name: string }[]>('/shops/my'),
+      summaryPrefetch,
+    ]).then(async ([shops, prefetchedSummary]) => {
       if (shops.length === 0) {
         router.push('/dashboard');
         return;
       }
-      const activeId = localStorage.getItem('smartprint_active_shop_id');
       const chosen = shops.find((s) => s.id === activeId) || shops[0];
       setShopId(chosen.id);
       setShopName(chosen.name);
-      const data = await apiFetch<SummaryData>(`/orders/shop/${chosen.id}/summary`);
-      setSummary(data);
+      if (chosen.id === activeId && prefetchedSummary) {
+        setSummary(prefetchedSummary);
+      } else {
+        const data = await apiFetch<SummaryData>(`/orders/shop/${chosen.id}/summary`);
+        setSummary(data);
+      }
     });
   }, [router]);
 

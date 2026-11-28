@@ -6,12 +6,65 @@ export function getAuthToken(): string | null {
   return localStorage.getItem('smartprint_token');
 }
 
+const memoryCache = new Map<string, unknown>();
+const inflightGets = new Map<string, Promise<unknown>>();
+const CACHE_PREFIX = 'smartprint_cache:';
+
+export function getCached<T>(key: string): T | null {
+  if (memoryCache.has(key)) {
+    return memoryCache.get(key) as T;
+  }
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(`${CACHE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as T;
+    memoryCache.set(key, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function setCached<T>(key: string, data: T): void {
+  memoryCache.set(key, data);
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(`${CACHE_PREFIX}${key}`, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function invalidateCache(prefix?: string): void {
+  for (const key of Array.from(memoryCache.keys())) {
+    if (!prefix || key.startsWith(prefix)) {
+      memoryCache.delete(key);
+    }
+  }
+  if (typeof window === 'undefined') return;
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const storageKey = sessionStorage.key(i);
+      if (storageKey?.startsWith(CACHE_PREFIX)) {
+        const key = storageKey.slice(CACHE_PREFIX.length);
+        if (!prefix || key.startsWith(prefix)) {
+          sessionStorage.removeItem(storageKey);
+        }
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function setAuthToken(token: string | null) {
   if (typeof window === 'undefined') return;
   if (token) {
     localStorage.setItem('smartprint_token', token);
   } else {
     localStorage.removeItem('smartprint_token');
+    invalidateCache();
   }
 }
 
@@ -19,30 +72,51 @@ export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = getAuthToken();
-  const headers = new Headers(options.headers);
-
-  if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
-    headers.set('Content-Type', 'application/json');
+  const method = (options.method || 'GET').toUpperCase();
+  if (method === 'GET' && !options.signal && inflightGets.has(path)) {
+    return inflightGets.get(path) as Promise<T>;
   }
 
-  if (token && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${token}`);
+  const run = async (): Promise<T> => {
+    const token = getAuthToken();
+    const headers = new Headers(options.headers);
+
+    if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    if (token && !headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    const res = await fetch(`${API_URL}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers,
+    });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const message = Array.isArray(errBody.message)
+        ? errBody.message.join(', ')
+        : errBody.message || `Request failed (${res.status})`;
+      throw new Error(message);
+    }
+
+    const data = (await res.json()) as T;
+    if (method === 'GET') {
+      setCached(path, data);
+    }
+    return data;
+  };
+
+  if (method === 'GET' && !options.signal) {
+    const promise = run().finally(() => {
+      inflightGets.delete(path);
+    });
+    inflightGets.set(path, promise);
+    return promise;
   }
 
-  const res = await fetch(`${API_URL}${path}`, {
-    ...options,
-    credentials: 'include',
-    headers,
-  });
-
-  if (!res.ok) {
-    const errBody = await res.json().catch(() => ({}));
-    const message = Array.isArray(errBody.message)
-      ? errBody.message.join(', ')
-      : errBody.message || `Request failed (${res.status})`;
-    throw new Error(message);
-  }
-
-  return res.json() as Promise<T>;
+  return run();
 }

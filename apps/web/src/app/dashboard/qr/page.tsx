@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { jsPDF } from 'jspdf';
 import { ArrowLeft, Copy, Check, Download, FileText, Share2 } from 'lucide-react';
-import { apiFetch, getAuthToken } from '@/lib/api';
+import { apiFetch, getAuthToken, getCached } from '@/lib/api';
 
 interface Shop {
   id: string;
@@ -26,19 +26,46 @@ export default function ShopQrPage() {
       router.push('/login');
       return;
     }
-    apiFetch<Shop[]>('/shops/my')
-      .then(async (shops) => {
+
+    const activeId = localStorage.getItem('smartprint_active_shop_id');
+    const cachedShops = getCached<Shop[]>('/shops/my');
+    const cachedChosen =
+      cachedShops && cachedShops.length > 0
+        ? cachedShops.find((s) => s.id === activeId) || cachedShops[0]
+        : null;
+    const cachedQr = cachedChosen
+      ? getCached<{ storefrontUrl: string; qrDataUrl: string }>(
+          `/shops/${cachedChosen.id}/qrcode`,
+        )
+      : null;
+
+    if (cachedChosen && cachedQr) {
+      setShop(cachedChosen);
+      setQrData(cachedQr);
+    }
+
+    const qrPrefetch = activeId
+      ? apiFetch<{ storefrontUrl: string; qrDataUrl: string }>(
+          `/shops/${activeId}/qrcode`,
+        ).catch(() => null)
+      : Promise.resolve(null);
+
+    Promise.all([apiFetch<Shop[]>('/shops/my'), qrPrefetch])
+      .then(async ([shops, prefetchedQr]) => {
         if (shops.length === 0) {
           router.push('/dashboard');
           return;
         }
-        const activeId = localStorage.getItem('smartprint_active_shop_id');
         const chosen = shops.find((s) => s.id === activeId) || shops[0];
         setShop(chosen);
-        const qr = await apiFetch<{ storefrontUrl: string; qrDataUrl: string }>(
-          `/shops/${chosen.id}/qrcode`,
-        );
-        setQrData(qr);
+        if (chosen.id === activeId && prefetchedQr) {
+          setQrData(prefetchedQr);
+        } else {
+          const qr = await apiFetch<{ storefrontUrl: string; qrDataUrl: string }>(
+            `/shops/${chosen.id}/qrcode`,
+          );
+          setQrData(qr);
+        }
       })
       .catch(() => router.push('/dashboard'));
   }, [router]);

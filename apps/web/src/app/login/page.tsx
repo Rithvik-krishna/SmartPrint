@@ -144,7 +144,10 @@ function LoginForm() {
               New shop owner?{' '}
               <button
                 type="button"
-                onClick={() => setMode('register')}
+                onClick={() => {
+                  setMode('register');
+                  setError(null);
+                }}
                 className="font-medium text-indigo-600 hover:underline"
               >
                 Register here
@@ -155,7 +158,10 @@ function LoginForm() {
               Already have an account?{' '}
               <button
                 type="button"
-                onClick={() => setMode('login')}
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                }}
                 className="font-medium text-indigo-600 hover:underline"
               >
                 Sign in

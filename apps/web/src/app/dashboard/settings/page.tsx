@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { validateShopSlug } from '@smartprint/shared';
 import { ArrowLeft, CheckCircle2, UserPlus } from 'lucide-react';
-import { apiFetch, getAuthToken } from '@/lib/api';
+import { apiFetch, getAuthToken, getCached, invalidateCache } from '@/lib/api';
 
 interface Shop {
   id: string;
@@ -52,13 +52,8 @@ export default function ShopSettingsPage() {
       router.push('/login');
       return;
     }
-    apiFetch<Shop[]>('/shops/my').then(async (shops) => {
-      if (shops.length === 0) {
-        router.push('/dashboard');
-        return;
-      }
-      const activeId = localStorage.getItem('smartprint_active_shop_id');
-      const s = shops.find((x) => x.id === activeId) || shops[0];
+
+    const applyShop = (s: Shop) => {
       setShop(s);
       setName(s.name);
       setSlug(s.slug);
@@ -70,10 +65,42 @@ export default function ShopSettingsPage() {
       setIsPaused(Boolean(s.isPaused));
       setPauseMessage(s.pauseMessage || '');
       setSecondsPerPage(s.secondsPerPage || 6);
+    };
 
-      const staffList = await apiFetch<StaffMember[]>(`/shops/${s.id}/staff`).catch(() => []);
-      setStaff(staffList);
-    });
+    const activeId = localStorage.getItem('smartprint_active_shop_id');
+    const cachedShops = getCached<Shop[]>('/shops/my');
+    const cachedShop =
+      cachedShops && cachedShops.length > 0
+        ? cachedShops.find((x) => x.id === activeId) || cachedShops[0]
+        : null;
+    if (cachedShop) {
+      applyShop(cachedShop);
+      const cachedStaff = getCached<StaffMember[]>(`/shops/${cachedShop.id}/staff`);
+      if (cachedStaff) setStaff(cachedStaff);
+    }
+
+    const staffPrefetch = activeId
+      ? apiFetch<StaffMember[]>(`/shops/${activeId}/staff`).catch(() => null)
+      : Promise.resolve(null);
+
+    Promise.all([apiFetch<Shop[]>('/shops/my'), staffPrefetch]).then(
+      async ([shops, prefetchedStaff]) => {
+        if (shops.length === 0) {
+          router.push('/dashboard');
+          return;
+        }
+        const s = shops.find((x) => x.id === activeId) || shops[0];
+        applyShop(s);
+        if (s.id === activeId && prefetchedStaff) {
+          setStaff(prefetchedStaff);
+        } else {
+          const staffList = await apiFetch<StaffMember[]>(`/shops/${s.id}/staff`).catch(
+            () => [],
+          );
+          setStaff(staffList);
+        }
+      },
+    );
   }, [router]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -102,6 +129,7 @@ export default function ShopSettingsPage() {
           secondsPerPage: Math.max(1, secondsPerPage),
         }),
       });
+      invalidateCache('/shops/my');
       setShop(updated);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);

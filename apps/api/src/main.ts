@@ -14,8 +14,21 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule);
 
+  const allowedOrigins = Array.from(
+    new Set(
+      [
+        process.env.APP_BASE_URL,
+        process.env.WEB_URL,
+        ...(process.env.CORS_ORIGINS?.split(',') ?? []),
+        'http://localhost:3000',
+      ]
+        .filter((v): v is string => Boolean(v?.trim()))
+        .map((v) => v.trim().replace(/\/+$/, '')),
+    ),
+  );
+
   app.enableCors({
-    origin: process.env.APP_BASE_URL || process.env.WEB_URL || 'http://localhost:3000',
+    origin: allowedOrigins,
     credentials: true,
   });
 

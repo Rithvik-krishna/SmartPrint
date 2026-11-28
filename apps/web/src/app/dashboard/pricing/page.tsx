@@ -13,7 +13,7 @@ import {
   ShopPricingConfig,
 } from '@smartprint/shared';
 import { ArrowLeft, CheckCircle2, Plus, Trash2 } from 'lucide-react';
-import { apiFetch, getAuthToken } from '@/lib/api';
+import { apiFetch, getAuthToken, getCached, invalidateCache } from '@/lib/api';
 
 interface Shop {
   id: string;
@@ -42,7 +42,8 @@ export default function PricingSettingsPage() {
       router.push('/login');
       return;
     }
-    apiFetch<Shop[]>('/shops/my').then((shops) => {
+
+    const applyShops = (shops: Shop[]) => {
       if (shops.length === 0) {
         router.push('/dashboard');
         return;
@@ -59,7 +60,14 @@ export default function PricingSettingsPage() {
       setColourEnabled(chosen.supportedServices?.colour !== false);
       setA3Enabled(chosen.supportedServices?.a3 !== false);
       setAddons(Array.isArray(chosen.addonsConfig) ? chosen.addonsConfig : []);
-    });
+    };
+
+    const cachedShops = getCached<Shop[]>('/shops/my');
+    if (cachedShops && cachedShops.length > 0) {
+      applyShops(cachedShops);
+    }
+
+    apiFetch<Shop[]>('/shops/my').then(applyShops);
   }, [router]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -83,6 +91,7 @@ export default function PricingSettingsPage() {
           addonsConfig: addons.filter((a) => a.label.trim()),
         }),
       });
+      invalidateCache('/shops/my');
       setSavedMsg(true);
       setTimeout(() => setSavedMsg(false), 3000);
     } finally {
