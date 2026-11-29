@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: 'SmartPrint — QR Printing & Shop Queue Platform',
   description:
     'Scan a shop QR code, upload documents, configure print settings, and pay at the counter.',
+  icons: {
+    icon: '/smartprint-icon.jpg',
+    apple: '/smartprint-icon.jpg',
+  },
 };
 
 export default function RootLayout({

@@ -72,7 +72,80 @@ export default function ShopQrPage() {
       .catch(() => router.push('/dashboard'));
   }, [router]);
 
-  const downloadPdfPoster = (format: 'a4' | 'a5') => {
+  const loadImage = (src: string) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+
+  const downloadPngPoster = async () => {
+    if (!shop || !qrData) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1000;
+    canvas.height = 1320;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const [qrImg, logoImg] = await Promise.all([
+      loadImage(qrData.qrDataUrl),
+      loadImage('/smartprint-logo.jpg').catch(() => null),
+    ]);
+
+    let topY = 70;
+    if (logoImg) {
+      const logoH = 110;
+      const logoW = (logoImg.width / logoImg.height) * logoH;
+      ctx.drawImage(logoImg, (canvas.width - logoW) / 2, 40, logoW, logoH);
+      topY = 195;
+    }
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 48px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(shop.name, canvas.width / 2, topY);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '26px sans-serif';
+    ctx.fillText('Scan to print. No app. Pay at counter.', canvas.width / 2, topY + 46);
+
+    const qrSize = 640;
+    const qrY = topY + 85;
+    ctx.drawImage(qrImg, (canvas.width - qrSize) / 2, qrY, qrSize, qrSize);
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '20px monospace';
+    ctx.fillText(qrData.storefrontUrl, canvas.width / 2, qrY + qrSize + 45);
+
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(120, 1200);
+    ctx.lineTo(880, 1200);
+    ctx.stroke();
+
+    if (logoImg) {
+      const footerLogoH = 54;
+      const footerLogoW = (logoImg.width / logoImg.height) * footerLogoH;
+      ctx.drawImage(logoImg, 130, 1222, footerLogoW, footerLogoH);
+    }
+    ctx.fillStyle = '#475569';
+    ctx.font = '22px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('Powered by SmartPrint • Instant QR Printing', 870, 1256);
+
+    const link = document.createElement('a');
+    link.href = canvas.toDataURL('image/png');
+    link.download = `${shop.slug}-qr.png`;
+    link.click();
+  };
+
+  const downloadPdfPoster = async (format: 'a4' | 'a5') => {
     if (!shop || !qrData) return;
     const doc = new jsPDF({
       orientation: 'portrait',
@@ -80,27 +153,35 @@ export default function ShopQrPage() {
       format,
     });
     const w = doc.internal.pageSize.getWidth();
+    const h = doc.internal.pageSize.getHeight();
     const isA4 = format === 'a4';
+
+    const logoImg = await loadImage('/smartprint-logo.jpg').catch(() => null);
+    if (logoImg) {
+      const logoH = isA4 ? 22 : 15;
+      const logoW = (logoImg.width / logoImg.height) * logoH;
+      doc.addImage(logoImg, 'JPEG', (w - logoW) / 2, isA4 ? 12 : 8, logoW, logoH);
+    }
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(isA4 ? 26 : 18);
-    doc.text(shop.name, w / 2, isA4 ? 28 : 20, { align: 'center' });
+    doc.text(shop.name, w / 2, isA4 ? 44 : 30, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(isA4 ? 14 : 10);
-    doc.text('Scan to print. No app. Pay at counter.', w / 2, isA4 ? 40 : 29, {
+    doc.text('Scan to print. No app. Pay at counter.', w / 2, isA4 ? 54 : 37, {
       align: 'center',
     });
 
-    const qrSize = isA4 ? 110 : 75;
-    doc.addImage(qrData.qrDataUrl, 'PNG', (w - qrSize) / 2, isA4 ? 52 : 36, qrSize, qrSize);
+    const qrSize = isA4 ? 108 : 72;
+    doc.addImage(qrData.qrDataUrl, 'PNG', (w - qrSize) / 2, isA4 ? 64 : 43, qrSize, qrSize);
 
     doc.setFontSize(isA4 ? 11 : 8);
-    doc.text(qrData.storefrontUrl, w / 2, isA4 ? 172 : 118, { align: 'center' });
+    doc.text(qrData.storefrontUrl, w / 2, isA4 ? 180 : 122, { align: 'center' });
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(isA4 ? 13 : 10);
-    const stepsY = isA4 ? 195 : 134;
+    const stepsY = isA4 ? 200 : 136;
     doc.text('How it works:', w / 2, stepsY, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
@@ -119,6 +200,24 @@ export default function ShopQrPage() {
       w / 2,
       stepsY + (isA4 ? 26 : 19),
       { align: 'center' },
+    );
+
+    const footerY = h - (isA4 ? 22 : 16);
+    doc.setDrawColor(226, 232, 240);
+    doc.line(isA4 ? 20 : 14, footerY - 5, w - (isA4 ? 20 : 14), footerY - 5);
+    if (logoImg) {
+      const fLogoH = isA4 ? 10 : 7;
+      const fLogoW = (logoImg.width / logoImg.height) * fLogoH;
+      doc.addImage(logoImg, 'JPEG', isA4 ? 20 : 14, footerY - 2, fLogoW, fLogoH);
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(isA4 ? 10 : 7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      'Powered by SmartPrint • Scan to Print • Pay at Counter',
+      w - (isA4 ? 20 : 14),
+      footerY + (isA4 ? 4.5 : 3),
+      { align: 'right' },
     );
 
     doc.save(`${shop.slug}-${format}-poster.pdf`);
@@ -173,13 +272,13 @@ export default function ShopQrPage() {
           </div>
 
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <a
-              href={qrData.qrDataUrl}
-              download={`${shop.slug}-qr.png`}
+            <button
+              type="button"
+              onClick={downloadPngPoster}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
             >
               <Download className="h-4 w-4" /> High-res PNG
-            </a>
+            </button>
             <button
               type="button"
               onClick={() => downloadPdfPoster('a4')}
@@ -204,6 +303,15 @@ export default function ShopQrPage() {
             >
               <Share2 className="h-4 w-4" /> Share on WhatsApp
             </a>
+          </div>
+
+          <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500">
+            <img
+              src="/smartprint-logo.jpg"
+              alt="SmartPrint"
+              className="h-8 w-auto object-contain"
+            />
+            <span>Powered by SmartPrint • Instant QR Printing</span>
           </div>
         </div>
       </div>

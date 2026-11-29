@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Printer,
   QrCode,
   Smartphone,
   IndianRupee,
@@ -44,9 +43,11 @@ export default function HomePage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
-              <Printer className="h-5 w-5" />
-            </div>
+            <img
+              src="/smartprint-icon.jpg"
+              alt="SmartPrint"
+              className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+            />
             <span className="text-xl font-bold tracking-tight text-slate-900">
               SmartPrint
             </span>

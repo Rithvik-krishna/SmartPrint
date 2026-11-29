@@ -918,9 +918,11 @@ export default function DashboardPage() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
-              <Printer className="h-5 w-5" />
-            </div>
+            <img
+              src="/smartprint-icon.jpg"
+              alt="SmartPrint"
+              className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+            />
             <div>
               {shops.length > 1 && activeShop ? (
                 <select

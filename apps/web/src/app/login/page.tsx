@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Printer } from 'lucide-react';
 import { apiFetch, setAuthToken } from '@/lib/api';
 
 function LoginForm() {
@@ -52,11 +51,12 @@ function LoginForm() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <Link href="/" className="flex items-center justify-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <Printer className="h-5 w-5" />
-          </div>
-          <span className="text-xl font-bold text-slate-900">SmartPrint</span>
+        <Link href="/" className="flex items-center justify-center">
+          <img
+            src="/smartprint-logo.jpg"
+            alt="SmartPrint"
+            className="h-20 w-auto object-contain"
+          />
         </Link>
 
         <h1 className="mt-6 text-center text-lg font-semibold text-slate-900">

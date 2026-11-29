@@ -21,7 +21,6 @@ import {
   FileText,
   Upload,
   Trash2,
-  Printer,
   MapPin,
   Clock,
   CheckCircle2,
@@ -597,9 +596,11 @@ export default function CustomerShopPage() {
         <div className="mx-auto max-w-2xl">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
-                <Printer className="h-4 w-4" />
-              </div>
+              <img
+                src="/smartprint-icon.jpg"
+                alt="SmartPrint"
+                className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+              />
               <h1 className="text-lg font-bold text-slate-900">{shop.name}</h1>
             </div>
 
