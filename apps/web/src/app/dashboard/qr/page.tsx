@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { jsPDF } from 'jspdf';
 import { ArrowLeft, Copy, Check, Download, FileText, Share2 } from 'lucide-react';
 import { apiFetch, getAuthToken, getCached } from '@/lib/api';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface Shop {
   id: string;
@@ -21,7 +23,7 @@ export default function ShopQrPage() {
   );
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!getAuthToken()) {
       router.push('/login');
       return;

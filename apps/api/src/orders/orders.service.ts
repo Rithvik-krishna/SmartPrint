@@ -536,59 +536,6 @@ export class OrdersService {
       'ON_HOLD',
     ]);
 
-    // Single server-side grouped count query (never fetches all orders)
-    const grouped = await this.prisma.$queryRaw<
-      {
-        order_status: string;
-        payment_status: string;
-        is_today: boolean;
-        cnt: number;
-      }[]
-    >`
-      WITH base AS (
-        SELECT "order_status"::text AS order_status,
-               "payment_status"::text AS payment_status,
-               ("created_at" >= ${startOfToday}) AS is_today
-        FROM "orders"
-        WHERE "shop_id" = ${shopId}
-      )
-      SELECT order_status, payment_status, is_today, COUNT(*)::int AS cnt
-      FROM base
-      GROUP BY order_status, payment_status, is_today
-    `;
-
-    const counts = { active: 0, ready: 0, unpaid: 0, completed: 0, all: 0 };
-    let ordersToday = 0;
-    let pendingOrders = 0;
-    let printingOrders = 0;
-    let completedOrders = 0;
-
-    for (const row of grouped) {
-      const c = Number(row.cnt) || 0;
-      counts.all += c;
-      if (row.is_today) ordersToday += c;
-      if (activeSet.has(row.order_status)) counts.active += c;
-      if (row.order_status === 'READY_FOR_COLLECTION') counts.ready += c;
-      if (row.payment_status !== 'PAID' && row.order_status !== 'CANCELLED') {
-        counts.unpaid += c;
-      }
-      if (['COLLECTED', 'COMPLETED'].includes(row.order_status)) {
-        completedOrders += c;
-        if (row.is_today) counts.completed += c;
-      }
-      if (pendingSet.has(row.order_status)) pendingOrders += c;
-      if (row.order_status === 'PRINTING') printingOrders += c;
-    }
-
-    const collectedAgg = await this.prisma.payment.aggregate({
-      _sum: { amountPaise: true },
-      where: {
-        order: { shopId },
-        recordedAt: { gte: startOfToday },
-      },
-    });
-    const totalCollectedTodayPaise = collectedAgg._sum.amountPaise ?? 0;
-
     let where: Prisma.OrderWhereInput = { shopId };
     let orderBy: Prisma.OrderOrderByWithRelationInput[] = [
       { queuePosition: 'asc' },
@@ -620,16 +567,70 @@ export class OrdersService {
       usePagination = true;
     }
 
-    const totalForView = counts[view] ?? counts.all;
-    const orders = await this.prisma.order.findMany({
-      where,
-      orderBy,
-      ...(usePagination && {
-        skip: (safePage - 1) * safePageSize,
-        take: safePageSize,
+    // Run independent queue queries in parallel to minimize DB round-trip latency
+    const [grouped, collectedAgg, orders] = await Promise.all([
+      this.prisma.$queryRaw<
+        {
+          order_status: string;
+          payment_status: string;
+          is_today: boolean;
+          cnt: number;
+        }[]
+      >`
+        WITH base AS (
+          SELECT "order_status"::text AS order_status,
+                 "payment_status"::text AS payment_status,
+                 ("created_at" >= ${startOfToday}) AS is_today
+          FROM "orders"
+          WHERE "shop_id" = ${shopId}
+        )
+        SELECT order_status, payment_status, is_today, COUNT(*)::int AS cnt
+        FROM base
+        GROUP BY order_status, payment_status, is_today
+      `,
+      this.prisma.payment.aggregate({
+        _sum: { amountPaise: true },
+        where: {
+          order: { shopId },
+          recordedAt: { gte: startOfToday },
+        },
       }),
-      include: ORDER_INCLUDE_FOR_STAFF,
-    });
+      this.prisma.order.findMany({
+        where,
+        orderBy,
+        ...(usePagination && {
+          skip: (safePage - 1) * safePageSize,
+          take: safePageSize,
+        }),
+        include: ORDER_INCLUDE_FOR_STAFF,
+      }),
+    ]);
+
+    const counts = { active: 0, ready: 0, unpaid: 0, completed: 0, all: 0 };
+    let ordersToday = 0;
+    let pendingOrders = 0;
+    let printingOrders = 0;
+    let completedOrders = 0;
+
+    for (const row of grouped) {
+      const c = Number(row.cnt) || 0;
+      counts.all += c;
+      if (row.is_today) ordersToday += c;
+      if (activeSet.has(row.order_status)) counts.active += c;
+      if (row.order_status === 'READY_FOR_COLLECTION') counts.ready += c;
+      if (row.payment_status !== 'PAID' && row.order_status !== 'CANCELLED') {
+        counts.unpaid += c;
+      }
+      if (['COLLECTED', 'COMPLETED'].includes(row.order_status)) {
+        completedOrders += c;
+        if (row.is_today) counts.completed += c;
+      }
+      if (pendingSet.has(row.order_status)) pendingOrders += c;
+      if (row.order_status === 'PRINTING') printingOrders += c;
+    }
+
+    const totalCollectedTodayPaise = collectedAgg._sum.amountPaise ?? 0;
+    const totalForView = counts[view] ?? counts.all;
 
     const stats = {
       ordersToday,

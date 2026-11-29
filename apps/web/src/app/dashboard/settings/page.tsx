@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { validateShopSlug } from '@smartprint/shared';
 import { ArrowLeft, CheckCircle2, UserPlus } from 'lucide-react';
-import { apiFetch, getAuthToken, getCached, invalidateCache } from '@/lib/api';
+import { apiFetch, getAuthToken, getCached, updateShopInCache } from '@/lib/api';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface Shop {
   id: string;
@@ -47,7 +49,7 @@ export default function ShopSettingsPage() {
   const [staffEmail, setStaffEmail] = useState('');
   const [staffRole, setStaffRole] = useState<'OPERATOR' | 'OWNER'>('OPERATOR');
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!getAuthToken()) {
       router.push('/login');
       return;
@@ -129,7 +131,7 @@ export default function ShopSettingsPage() {
           secondsPerPage: Math.max(1, secondsPerPage),
         }),
       });
-      invalidateCache('/shops/my');
+      updateShopInCache(updated);
       setShop(updated);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);

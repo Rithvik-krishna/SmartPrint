@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { io } from 'socket.io-client';
@@ -41,7 +41,9 @@ import {
   validateShopSlug,
   WAIT_TIME_THRESHOLDS,
 } from '@smartprint/shared';
-import { API_URL, apiFetch, getAuthToken, getCached, invalidateCache, setAuthToken } from '@/lib/api';
+import { API_URL, apiFetch, getAuthToken, getCached, setAuthToken, updateShopInCache } from '@/lib/api';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 type QueueView = 'active' | 'ready' | 'unpaid' | 'completed' | 'all';
 
@@ -300,12 +302,25 @@ export default function DashboardPage() {
 
   const loadQueue = useCallback(
     async (shopId: string, view: QueueView = queueView, targetPage = page) => {
+      const queueKey = `/orders/shop/${shopId}?view=${view}&page=${targetPage}&pageSize=20`;
+      const cached = getCached<{
+        orders: OrderItem[];
+        counts: Record<QueueView, number>;
+        stats: DashboardStats;
+        pagination?: PaginationInfo;
+      }>(queueKey);
+      if (cached) {
+        setOrders(cached.orders);
+        if (cached.counts) setCounts(cached.counts);
+        setStats(cached.stats);
+        if (cached.pagination) setPagination(cached.pagination);
+      }
       const data = await apiFetch<{
         orders: OrderItem[];
         counts: Record<QueueView, number>;
         stats: DashboardStats;
         pagination?: PaginationInfo;
-      }>(`/orders/shop/${shopId}?view=${view}&page=${targetPage}&pageSize=20`);
+      }>(queueKey);
       setOrders(data.orders);
       if (data.counts) setCounts(data.counts);
       setStats(data.stats);
@@ -323,7 +338,7 @@ export default function DashboardPage() {
       activeCount > 0 ? `(${activeCount}) SmartPrint` : 'SmartPrint Dashboard';
   }, [counts.active]);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const token = getAuthToken();
     if (!token) {
       router.push('/login');
@@ -346,14 +361,16 @@ export default function DashboardPage() {
         }>(`/orders/shop/${cachedChosen.id}?view=active&page=1&pageSize=20`)
       : null;
 
-    if (cachedMe && cachedShops && cachedChosen && cachedQueue) {
-      setCurrentUserId(cachedMe.id);
+    if (cachedMe) setCurrentUserId(cachedMe.id);
+    if (cachedShops && cachedChosen) {
       setShops(cachedShops);
       setActiveShop(cachedChosen);
-      setOrders(cachedQueue.orders);
-      if (cachedQueue.counts) setCounts(cachedQueue.counts);
-      setStats(cachedQueue.stats);
-      if (cachedQueue.pagination) setPagination(cachedQueue.pagination);
+      if (cachedQueue) {
+        setOrders(cachedQueue.orders);
+        if (cachedQueue.counts) setCounts(cachedQueue.counts);
+        setStats(cachedQueue.stats);
+        if (cachedQueue.pagination) setPagination(cachedQueue.pagination);
+      }
       setLoading(false);
     }
 
@@ -483,13 +500,22 @@ export default function DashboardPage() {
 
   const handleToggleShopOpen = async () => {
     if (!activeShop) return;
-    const updated = await apiFetch<Shop>(`/shops/${activeShop.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ isOpen: !(activeShop.isOpen !== false) }),
-    });
-    invalidateCache('/shops/my');
-    setActiveShop(updated);
-    setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    const prevShop = activeShop;
+    const optimistic = { ...activeShop, isOpen: !(activeShop.isOpen !== false) };
+    setActiveShop(optimistic);
+    setShops((prev) => prev.map((s) => (s.id === optimistic.id ? optimistic : s)));
+    try {
+      const updated = await apiFetch<Shop>(`/shops/${activeShop.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isOpen: optimistic.isOpen }),
+      });
+      updateShopInCache(updated);
+      setActiveShop(updated);
+      setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    } catch {
+      setActiveShop(prevShop);
+      setShops((prev) => prev.map((s) => (s.id === prevShop.id ? prevShop : s)));
+    }
   };
 
   const handleToggleShopPause = async () => {
@@ -508,7 +534,7 @@ export default function DashboardPage() {
       method: 'PATCH',
       body: JSON.stringify({ isPaused: nextPaused, pauseMessage: msg }),
     });
-    invalidateCache('/shops/my');
+    updateShopInCache(updated);
     setActiveShop(updated);
     setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
   };
@@ -530,7 +556,7 @@ export default function DashboardPage() {
           address: shopAddress || undefined,
         }),
       });
-      invalidateCache('/shops/my');
+      updateShopInCache(created);
       setShops((prev) => [created, ...prev]);
       setActiveShop(created);
       localStorage.setItem('smartprint_active_shop_id', created.id);
@@ -548,15 +574,27 @@ export default function DashboardPage() {
   ) => {
     if (!activeShop) return;
     setOpenMenuOrderId(null);
-    await apiFetch(`/orders/${order.id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        status,
-        ...(reason ? { holdReason: reason } : {}),
-      }),
-    });
+    const prevOrders = orders;
+    setOrders((curr) =>
+      curr.map((o) =>
+        o.id === order.id
+          ? { ...o, orderStatus: status, ...(reason ? { holdReason: reason } : {}) }
+          : o,
+      ),
+    );
     showUndoToast(order, status);
-    await loadQueue(activeShop.id, queueView, page);
+    try {
+      await apiFetch(`/orders/${order.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status,
+          ...(reason ? { holdReason: reason } : {}),
+        }),
+      });
+      await loadQueue(activeShop.id, queueView, page);
+    } catch {
+      setOrders(prevOrders);
+    }
   };
 
   const handleSkipOrder = async (orderId: string) => {

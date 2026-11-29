@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { paiseToRupees } from '@smartprint/shared';
 import { ArrowLeft, Download } from 'lucide-react';
 import { API_URL, apiFetch, getAuthToken, getCached } from '@/lib/api';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface SummaryData {
   date: string;
@@ -32,7 +34,7 @@ export default function TodaySummaryPage() {
   const [shopName, setShopName] = useState('');
   const [summary, setSummary] = useState<SummaryData | null>(null);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!getAuthToken()) {
       router.push('/login');
       return;

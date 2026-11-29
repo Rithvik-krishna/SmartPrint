@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -13,7 +13,9 @@ import {
   ShopPricingConfig,
 } from '@smartprint/shared';
 import { ArrowLeft, CheckCircle2, Plus, Trash2 } from 'lucide-react';
-import { apiFetch, getAuthToken, getCached, invalidateCache } from '@/lib/api';
+import { apiFetch, getAuthToken, getCached, updateShopInCache } from '@/lib/api';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 interface Shop {
   id: string;
@@ -37,7 +39,7 @@ export default function PricingSettingsPage() {
   // Example calculator state
   const [exPages, setExPages] = useState(5);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!getAuthToken()) {
       router.push('/login');
       return;
@@ -76,7 +78,7 @@ export default function PricingSettingsPage() {
     setSaving(true);
     setSavedMsg(false);
     try {
-      await apiFetch(`/shops/${shop.id}`, {
+      const updated = await apiFetch<Shop>(`/shops/${shop.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           pricingConfig: pricing,
@@ -91,7 +93,8 @@ export default function PricingSettingsPage() {
           addonsConfig: addons.filter((a) => a.label.trim()),
         }),
       });
-      invalidateCache('/shops/my');
+      updateShopInCache(updated);
+      setShop(updated);
       setSavedMsg(true);
       setTimeout(() => setSavedMsg(false), 3000);
     } finally {

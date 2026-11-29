@@ -36,6 +36,16 @@ export function setCached<T>(key: string, data: T): void {
   }
 }
 
+export function updateShopInCache<T extends { id: string }>(updated: T): void {
+  const cached = getCached<T[]>('/shops/my');
+  if (!cached) return;
+  const exists = cached.some((s) => s.id === updated.id);
+  setCached(
+    '/shops/my',
+    exists ? cached.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)) : [updated, ...cached],
+  );
+}
+
 export function invalidateCache(prefix?: string): void {
   for (const key of Array.from(memoryCache.keys())) {
     if (!prefix || key.startsWith(prefix)) {
