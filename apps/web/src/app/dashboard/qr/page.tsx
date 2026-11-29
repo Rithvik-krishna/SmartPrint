@@ -97,12 +97,12 @@ export default function ShopQrPage() {
       loadImage('/smartprint-logo.jpg').catch(() => null),
     ]);
 
-    let topY = 70;
+    let topY = 120;
     if (logoImg) {
-      const logoH = 110;
+      const logoH = 100;
       const logoW = (logoImg.width / logoImg.height) * logoH;
-      ctx.drawImage(logoImg, (canvas.width - logoW) / 2, 40, logoW, logoH);
-      topY = 195;
+      ctx.drawImage(logoImg, 48, 36, logoW, logoH);
+      topY = 175;
     }
 
     ctx.fillStyle = '#0f172a';
@@ -158,9 +158,9 @@ export default function ShopQrPage() {
 
     const logoImg = await loadImage('/smartprint-logo.jpg').catch(() => null);
     if (logoImg) {
-      const logoH = isA4 ? 22 : 15;
+      const logoH = isA4 ? 20 : 14;
       const logoW = (logoImg.width / logoImg.height) * logoH;
-      doc.addImage(logoImg, 'JPEG', (w - logoW) / 2, isA4 ? 12 : 8, logoW, logoH);
+      doc.addImage(logoImg, 'JPEG', isA4 ? 14 : 10, isA4 ? 10 : 7, logoW, logoH);
     }
 
     doc.setFont('helvetica', 'bold');
