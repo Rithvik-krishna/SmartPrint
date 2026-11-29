@@ -82,10 +82,7 @@ export default function HomePage() {
 
       <main className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
         <div className="mx-auto max-w-3xl text-center">
-          <span className="inline-block rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-            Zero Payment Gateway Fees • Pay at Counter (Cash / UPI)
-          </span>
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
             One QR Code. One Print Queue.
           </h1>
           <p className="mt-4 text-base text-slate-600 sm:text-lg">
