@@ -340,13 +340,13 @@ export class ReferralsService {
   }
 
   async getMyReferralSummary(userId: string): Promise<ReferralSummary> {
-    const referralCode = await this.ensureReferralCode(userId);
     const threshold = this.getThreshold();
 
     const [user, qualifiedCount, pendingCount, referrals] = await Promise.all([
-      this.prisma.user.findUniqueOrThrow({
+      this.prisma.user.findUnique({
         where: { id: userId },
         select: {
+          referralCode: true,
           freeMonthsEarned: true,
           freeMonthsClaimed: true,
         },
@@ -372,6 +372,19 @@ export class ReferralsService {
         },
       }),
     ]);
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    let referralCode = user.referralCode;
+    if (!referralCode) {
+      referralCode = await this.generateUniqueReferralCode();
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { referralCode },
+      });
+    }
 
     const progressInCurrentCycle = qualifiedCount % threshold;
     const referralsUntilNextReward = threshold - progressInCurrentCycle;

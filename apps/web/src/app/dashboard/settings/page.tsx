@@ -89,6 +89,10 @@ export default function ShopSettingsPage() {
       const cachedStaff = getCached<StaffMember[]>(`/shops/${cachedShop.id}/staff`);
       if (cachedStaff) setStaff(cachedStaff);
     }
+    const cachedReferral = getCached<ReferralSummary>('/referrals/me');
+    if (cachedReferral) {
+      setReferral(cachedReferral);
+    }
 
     const staffPrefetch = activeId
       ? apiFetch<StaffMember[]>(`/shops/${activeId}/staff`).catch(() => null)
@@ -407,11 +411,27 @@ export default function ShopSettingsPage() {
         </div>
 
         {/* Refer & Earn Free Subscription */}
-        {referral && (
-          <div
-            id="referrals"
-            className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm space-y-4"
-          >
+        <div
+          id="referrals"
+          className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm space-y-4"
+        >
+          {!referral ? (
+            <div className="space-y-3 animate-pulse">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-xl bg-indigo-50" />
+                <div className="space-y-1.5">
+                  <div className="h-4 w-56 rounded bg-slate-200" />
+                  <div className="h-3 w-72 rounded bg-slate-100" />
+                </div>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-slate-100" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="h-16 rounded-xl bg-slate-100" />
+                <div className="h-16 rounded-xl bg-slate-100" />
+              </div>
+            </div>
+          ) : (
+            <>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
@@ -631,8 +651,9 @@ export default function ShopSettingsPage() {
                 </ul>
               </div>
             )}
-          </div>
-        )}
+            </>
+          )}
+        </div>
 
         {/* Staff Management */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">

@@ -417,6 +417,7 @@ export default function DashboardPage() {
     const timer = setTimeout(() => {
       prefetchApi(`/orders/shop/${activeShopId}/summary`);
       prefetchApi(`/shops/${activeShopId}/staff`);
+      prefetchApi('/referrals/me');
     }, 150);
     return () => clearTimeout(timer);
   }, [activeShopId]);
@@ -1062,8 +1063,14 @@ export default function DashboardPage() {
                 </Link>
                 <Link
                   href="/dashboard/settings"
-                  onMouseEnter={() => prefetchApi(`/shops/${activeShop.id}/staff`)}
-                  onFocus={() => prefetchApi(`/shops/${activeShop.id}/staff`)}
+                  onMouseEnter={() => {
+                    prefetchApi(`/shops/${activeShop.id}/staff`);
+                    prefetchApi('/referrals/me');
+                  }}
+                  onFocus={() => {
+                    prefetchApi(`/shops/${activeShop.id}/staff`);
+                    prefetchApi('/referrals/me');
+                  }}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   <Settings className="h-3.5 w-3.5" /> Settings
