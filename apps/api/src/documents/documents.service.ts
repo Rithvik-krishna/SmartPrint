@@ -5,10 +5,19 @@ import {
   ForbiddenException,
   UnauthorizedException,
   OnModuleInit,
+  OnModuleDestroy,
+  Logger,
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { Readable } from 'stream';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+} from '@aws-sdk/client-s3';
 import { PDFDocument } from 'pdf-lib';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertShopSubscriptionActive } from '../billing/subscription.helper';
@@ -22,11 +31,16 @@ const ALLOWED_MIME_TYPES = new Set([
 
 const MAX_SIGNED_URL_TTL_SECONDS = 300; // 5 minutes max
 const DEFAULT_SIGNED_URL_TTL_SECONDS = 240; // 4 minutes
+const CLEANUP_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes safety-net sweep
 
 @Injectable()
-export class DocumentsService implements OnModuleInit {
+export class DocumentsService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(DocumentsService.name);
   private readonly storageDir: string;
   private readonly signingSecret: string;
+  private readonly r2Client: S3Client | null = null;
+  private readonly r2Bucket: string | null = null;
+  private cleanupTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly prisma: PrismaService) {
     const secret = process.env.DOCUMENT_SIGNING_SECRET;
@@ -37,8 +51,30 @@ export class DocumentsService implements OnModuleInit {
     }
     this.signingSecret = secret;
     this.storageDir = path.resolve(process.env.STORAGE_DIR || './uploads');
-    if (!fs.existsSync(this.storageDir)) {
-      fs.mkdirSync(this.storageDir, { recursive: true });
+
+    const accountId = process.env.R2_ACCOUNT_ID?.trim();
+    const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+    const bucketName = process.env.R2_BUCKET_NAME?.trim();
+
+    if (accountId && accessKeyId && secretAccessKey && bucketName) {
+      this.r2Bucket = bucketName;
+      this.r2Client = new S3Client({
+        region: 'auto',
+        endpoint:
+          process.env.R2_ENDPOINT?.trim() ||
+          `https://${accountId}.r2.cloudflarestorage.com`,
+        credentials: {
+          accessKeyId,
+          secretAccessKey,
+        },
+      });
+      this.logger.log(`Cloudflare R2 storage enabled (bucket: ${bucketName})`);
+    } else {
+      if (!fs.existsSync(this.storageDir)) {
+        fs.mkdirSync(this.storageDir, { recursive: true });
+      }
+      this.logger.log(`Local disk storage enabled (${this.storageDir})`);
     }
   }
 
@@ -48,6 +84,120 @@ export class DocumentsService implements OnModuleInit {
         'DOCUMENT_SIGNING_SECRET env variable is required and must be at least 32 characters long.',
       );
     }
+
+    void this.cleanupExpiredDocuments().catch((err) => {
+      this.logger.warn(
+        `Initial document cleanup failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+    this.cleanupTimer = setInterval(() => {
+      void this.cleanupExpiredDocuments().catch((err) => {
+        this.logger.warn(
+          `Scheduled document cleanup failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }, CLEANUP_INTERVAL_MS);
+    this.cleanupTimer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
+  }
+
+  private async unlinkAndClearDocuments(
+    docs: { id: string; storageKey: string; retentionExpiresAt: Date | null }[],
+  ): Promise<number> {
+    const now = new Date();
+    let deletedCount = 0;
+
+    for (const doc of docs) {
+      if (!doc.storageKey) continue;
+
+      if (this.r2Client && this.r2Bucket) {
+        try {
+          await this.r2Client.send(
+            new DeleteObjectCommand({
+              Bucket: this.r2Bucket,
+              Key: doc.storageKey,
+            }),
+          );
+        } catch (err) {
+          this.logger.warn(
+            `Failed to delete R2 object ${doc.storageKey}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+          continue;
+        }
+      } else {
+        const fullPath = path.join(this.storageDir, doc.storageKey);
+        try {
+          await fs.promises.unlink(fullPath);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+            this.logger.warn(
+              `Failed to delete file ${fullPath}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+            continue;
+          }
+        }
+      }
+
+      await this.prisma.document.update({
+        where: { id: doc.id },
+        data: {
+          storageKey: '',
+          retentionExpiresAt: doc.retentionExpiresAt ?? now,
+        },
+      });
+      deletedCount += 1;
+    }
+
+    return deletedCount;
+  }
+
+  async deleteDocumentsForOrder(orderId: string): Promise<number> {
+    const docs = await this.prisma.document.findMany({
+      where: {
+        orderId,
+        storageKey: { not: '' },
+      },
+      select: { id: true, storageKey: true, retentionExpiresAt: true },
+    });
+
+    const deletedCount = await this.unlinkAndClearDocuments(docs);
+    if (deletedCount > 0) {
+      this.logger.log(`Deleted ${deletedCount} document file(s) immediately for order ${orderId}`);
+    }
+    return deletedCount;
+  }
+
+  async cleanupExpiredDocuments(): Promise<number> {
+    const now = new Date();
+
+    const expiredDocs = await this.prisma.document.findMany({
+      where: {
+        storageKey: { not: '' },
+        OR: [
+          { retentionExpiresAt: { lte: now } },
+          {
+            order: {
+              orderStatus: { in: ['COMPLETED', 'COLLECTED', 'CANCELLED'] },
+            },
+          },
+        ],
+      },
+      select: { id: true, storageKey: true, retentionExpiresAt: true },
+      take: 200,
+    });
+
+    const deletedCount = await this.unlinkAndClearDocuments(expiredDocs);
+    if (deletedCount > 0) {
+      this.logger.log(`Cleaned up ${deletedCount} expired document file(s) from storage`);
+    }
+
+    return deletedCount;
   }
 
   private getSigningSecret(): string {
@@ -93,16 +243,26 @@ export class DocumentsService implements OnModuleInit {
       }
     }
 
-    const shopDir = path.join(this.storageDir, shopId);
-    if (!fs.existsSync(shopDir)) {
-      fs.mkdirSync(shopDir, { recursive: true });
-    }
-
     const safeExt = path.extname(file.originalname).toLowerCase() || '.bin';
     const storageKey = `${shopId}/${randomUUID()}${safeExt}`;
-    const fullPath = path.join(this.storageDir, storageKey);
 
-    await fs.promises.writeFile(fullPath, file.buffer);
+    if (this.r2Client && this.r2Bucket) {
+      await this.r2Client.send(
+        new PutObjectCommand({
+          Bucket: this.r2Bucket,
+          Key: storageKey,
+          Body: file.buffer,
+          ContentType: file.mimetype,
+        }),
+      );
+    } else {
+      const shopDir = path.join(this.storageDir, shopId);
+      if (!fs.existsSync(shopDir)) {
+        fs.mkdirSync(shopDir, { recursive: true });
+      }
+      const fullPath = path.join(this.storageDir, storageKey);
+      await fs.promises.writeFile(fullPath, file.buffer);
+    }
 
     const doc = await this.prisma.document.create({
       data: {
@@ -146,6 +306,36 @@ export class DocumentsService implements OnModuleInit {
     };
   }
 
+  private async openStorageStream(storageKey: string): Promise<Readable> {
+    if (!storageKey) {
+      throw new NotFoundException('Document file has expired and been removed from storage');
+    }
+
+    if (this.r2Client && this.r2Bucket) {
+      try {
+        const res = await this.r2Client.send(
+          new GetObjectCommand({
+            Bucket: this.r2Bucket,
+            Key: storageKey,
+          }),
+        );
+        if (!res.Body) {
+          throw new NotFoundException('Document file missing from R2 storage');
+        }
+        return res.Body as Readable;
+      } catch (err) {
+        if (err instanceof NotFoundException) throw err;
+        throw new NotFoundException('Document file missing from R2 storage');
+      }
+    }
+
+    const fullPath = path.join(this.storageDir, storageKey);
+    if (!fs.existsSync(fullPath)) {
+      throw new NotFoundException('Document file missing from storage');
+    }
+    return fs.createReadStream(fullPath);
+  }
+
   async getDocumentFileBySignature(
     documentId: string,
     shopId: string,
@@ -184,13 +374,10 @@ export class DocumentsService implements OnModuleInit {
       throw new ForbiddenException('Document does not belong to shop');
     }
 
-    const fullPath = path.join(this.storageDir, doc.storageKey);
-    if (!fs.existsSync(fullPath)) {
-      throw new NotFoundException('Document file missing from storage');
-    }
+    const stream = await this.openStorageStream(doc.storageKey);
 
     return {
-      fullPath,
+      stream,
       mimeType: doc.mimeType,
       originalFilename: doc.originalFilename,
     };
@@ -206,13 +393,10 @@ export class DocumentsService implements OnModuleInit {
 
     await this.assertShopOwnership(doc.shopId, userId);
 
-    const fullPath = path.join(this.storageDir, doc.storageKey);
-    if (!fs.existsSync(fullPath)) {
-      throw new NotFoundException('Document file missing from storage');
-    }
+    const stream = await this.openStorageStream(doc.storageKey);
 
     return {
-      fullPath,
+      stream,
       mimeType: doc.mimeType,
       originalFilename: doc.originalFilename,
     };

@@ -251,6 +251,18 @@ function LoginForm() {
             </>
           )}
         </div>
+
+        <p className="mt-5 border-t border-[#E9DEC9] pt-4 text-center text-xs text-[#786B5D]">
+          By continuing, you agree to SmartPrint&apos;s{' '}
+          <Link href="/terms" className="font-semibold text-[#4D443B] underline hover:text-[#171412]">
+            Terms &amp; Conditions
+          </Link>{' '}
+          and{' '}
+          <Link href="/privacy" className="font-semibold text-[#4D443B] underline hover:text-[#171412]">
+            Privacy Policy
+          </Link>
+          .
+        </p>
       </div>
     </div>
   );

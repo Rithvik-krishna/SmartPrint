@@ -28,6 +28,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { DocumentsService } from '../documents/documents.service';
 import { assertShopSubscriptionActive } from '../billing/subscription.helper';
 
 export interface OrderDocumentItemInput extends PrintSettingsInput {
@@ -74,6 +75,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
+    private readonly documentsService: DocumentsService,
   ) {}
 
   async createOrder(
@@ -491,11 +493,16 @@ export class OrdersService {
       );
     }
 
+    const retentionExpiresAt = new Date();
     const updated = await this.prisma.$transaction(async (tx) => {
       const res = await tx.order.update({
         where: { id: order.id },
         data: { orderStatus: 'CANCELLED' },
         include: ORDER_INCLUDE_FOR_STAFF,
+      });
+      await tx.document.updateMany({
+        where: { orderId: order.id },
+        data: { retentionExpiresAt },
       });
       await tx.activityLog.create({
         data: {
@@ -509,6 +516,7 @@ export class OrdersService {
       return res;
     });
 
+    await this.documentsService.deleteDocumentsForOrder(order.id);
     this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
     return updated;
   }
@@ -717,6 +725,13 @@ export class OrdersService {
         });
       }
 
+      if (['COMPLETED', 'COLLECTED', 'CANCELLED'].includes(nextOrderStatus)) {
+        await tx.document.updateMany({
+          where: { orderId },
+          data: { retentionExpiresAt: new Date() },
+        });
+      }
+
       await tx.activityLog.create({
         data: {
           shopId: order.shopId,
@@ -730,6 +745,10 @@ export class OrdersService {
 
       return res;
     });
+
+    if (['COMPLETED', 'COLLECTED', 'CANCELLED'].includes(updated.orderStatus)) {
+      await this.documentsService.deleteDocumentsForOrder(orderId);
+    }
 
     this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
     return updated;
@@ -1060,6 +1079,13 @@ export class OrdersService {
         include: ORDER_INCLUDE_FOR_STAFF,
       });
 
+      if (nextOrderStatus === 'COMPLETED' && order.orderStatus !== 'COMPLETED') {
+        await tx.document.updateMany({
+          where: { orderId: order.id },
+          data: { retentionExpiresAt: new Date() },
+        });
+      }
+
       await tx.activityLog.create({
         data: {
           shopId: order.shopId,
@@ -1077,6 +1103,10 @@ export class OrdersService {
 
       return res;
     });
+
+    if (['COMPLETED', 'COLLECTED'].includes(updated.orderStatus)) {
+      await this.documentsService.deleteDocumentsForOrder(order.id);
+    }
 
     this.realtime.emitOrderUpdated(order.shopId, order.publicToken, updated);
     return updated;

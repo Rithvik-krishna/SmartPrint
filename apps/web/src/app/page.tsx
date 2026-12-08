@@ -412,7 +412,13 @@ export default function HomePage() {
               · QR Printing &amp; Counter Queue
             </span>
           </div>
-          <div className="flex items-center gap-5 font-medium">
+          <div className="flex flex-wrap items-center gap-5 font-medium">
+            <Link href="/privacy" className="hover:text-[#171412]">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-[#171412]">
+              Terms &amp; Conditions
+            </Link>
             <Link href="/login" className="hover:text-[#171412]">
               Shopkeeper Login
             </Link>

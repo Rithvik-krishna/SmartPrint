@@ -22,7 +22,7 @@ export class DocumentsController {
   @Post('upload/:shopId')
   @UseInterceptors(
     FileInterceptor('file', {
-      limits: { fileSize: 25 * 1024 * 1024 }, // 25 MB limit
+      limits: { fileSize: 500 * 1024 * 1024 }, // 500 MB limit
     }),
   )
   uploadDocument(
@@ -61,7 +61,7 @@ export class DocumentsController {
       'Content-Disposition',
       `inline; filename="${encodeURIComponent(file.originalFilename)}"`,
     );
-    return res.sendFile(file.fullPath);
+    return file.stream.pipe(res);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -81,6 +81,6 @@ export class DocumentsController {
       'Content-Disposition',
       `inline; filename="${encodeURIComponent(file.originalFilename)}"`,
     );
-    return res.sendFile(file.fullPath);
+    return file.stream.pipe(res);
   }
 }

@@ -693,7 +693,16 @@ export default function CustomerShopPage() {
             )}
           </div>
 
-          <p className="mt-2 text-[11px] text-[#786B5D]">{t.privacyLine}</p>
+          <p className="mt-2 text-[11px] text-[#786B5D]">
+            {t.privacyLine} Files are deleted immediately after your order is collected, completed, or cancelled.{' '}
+            <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-[#4D443B] underline hover:text-[#171412]">
+              Privacy Policy
+            </a>{' '}
+            ·{' '}
+            <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold text-[#4D443B] underline hover:text-[#171412]">
+              Terms
+            </a>
+          </p>
         </div>
       </header>
 
