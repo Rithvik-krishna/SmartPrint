@@ -31,7 +31,7 @@ export class AuthService {
     );
   }
 
-  private getGoogleConfig() {
+  private getGoogleConfig(requestOrigin?: string) {
     const clientId = (process.env.GOOGLE_CLIENT_ID || process.env.CLIENT_ID || '').trim();
     const clientSecret = (
       process.env.GOOGLE_CLIENT_SECRET ||
@@ -46,10 +46,11 @@ export class AuthService {
     }
 
     const apiPort = process.env.PORT || process.env.API_PORT || '4000';
-    const apiBaseUrl = (process.env.API_BASE_URL || `http://localhost:${apiPort}`).replace(
-      /\/+$/,
-      '',
-    );
+    const apiBaseUrl = (
+      process.env.API_BASE_URL ||
+      requestOrigin ||
+      `http://localhost:${apiPort}`
+    ).replace(/\/+$/, '');
     const redirectUri = (
       process.env.GOOGLE_REDIRECT_URI || `${apiBaseUrl}/auth/google/callback`
     ).trim();
@@ -57,8 +58,8 @@ export class AuthService {
     return { clientId, clientSecret, redirectUri };
   }
 
-  getGoogleAuthUrl(referralCode?: string): string {
-    const { clientId, redirectUri } = this.getGoogleConfig();
+  getGoogleAuthUrl(referralCode?: string, requestOrigin?: string): string {
+    const { clientId, redirectUri } = this.getGoogleConfig(requestOrigin);
     const state = this.jwtService.sign(
       {
         purpose: 'google-oauth',
@@ -81,7 +82,7 @@ export class AuthService {
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
 
-  async handleGoogleCallback(code: string, state: string) {
+  async handleGoogleCallback(code: string, state: string, requestOrigin?: string) {
     let refCode: string | undefined;
     try {
       const payload = this.jwtService.verify<{ purpose?: string; ref?: string }>(state);
@@ -93,7 +94,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired OAuth state');
     }
 
-    const { clientId, clientSecret, redirectUri } = this.getGoogleConfig();
+    const { clientId, clientSecret, redirectUri } = this.getGoogleConfig(requestOrigin);
 
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',

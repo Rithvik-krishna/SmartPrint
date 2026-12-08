@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { LoginRateLimitGuard } from './login-rate-limit.guard';
@@ -40,6 +40,18 @@ class LoginDto {
 
   @IsString()
   password!: string;
+}
+
+function getRequestOrigin(req: Request): string | undefined {
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost) || req.get('host');
+  if (!host) return undefined;
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const proto =
+    (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(',')[0]?.trim() ||
+    req.protocol ||
+    'http';
+  return `${proto}://${host}`;
 }
 
 function setSessionCookie(res: Response, token: string) {
@@ -91,9 +103,13 @@ export class AuthController {
   }
 
   @Get('google')
-  googleAuth(@Query('ref') ref: string | undefined, @Res() res: Response) {
+  googleAuth(
+    @Query('ref') ref: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
     try {
-      const url = this.authService.getGoogleAuthUrl(ref);
+      const url = this.authService.getGoogleAuthUrl(ref, getRequestOrigin(req));
       return res.redirect(url);
     } catch (err) {
       const webBaseUrl = this.authService.getWebBaseUrl();
@@ -104,6 +120,7 @@ export class AuthController {
 
   @Get('google/callback')
   async googleCallback(
+    @Req() req: Request,
     @Query('code') code: string | undefined,
     @Query('state') state: string | undefined,
     @Query('error') oauthError: string | undefined,
@@ -124,7 +141,11 @@ export class AuthController {
     }
 
     try {
-      const result = await this.authService.handleGoogleCallback(code, state);
+      const result = await this.authService.handleGoogleCallback(
+        code,
+        state,
+        getRequestOrigin(req),
+      );
       setSessionCookie(res, result.accessToken);
       return res.redirect(
         `${webBaseUrl}/login#googleToken=${encodeURIComponent(result.accessToken)}`,
