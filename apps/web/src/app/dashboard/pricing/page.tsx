@@ -104,7 +104,7 @@ export default function PricingSettingsPage() {
 
   if (!shop) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-500">
+      <div className="flex min-h-screen items-center justify-center text-[#786B5D]">
         Loading pricing settings...
       </div>
     );
@@ -123,17 +123,17 @@ export default function PricingSettingsPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-8">
+    <div className="min-h-screen bg-[#F3ECE0] px-4 py-8">
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4D443B] hover:text-[#171412]"
             >
               <ArrowLeft className="h-4 w-4" /> Back to Dashboard
             </Link>
-            <h1 className="mt-2 text-2xl font-bold text-slate-900">
+            <h1 className="mt-2 text-2xl font-bold text-[#171412]">
               {shop.name} — Print Pricing &amp; Services
             </h1>
           </div>
@@ -142,8 +142,8 @@ export default function PricingSettingsPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           <form onSubmit={handleSave} className="space-y-6 lg:col-span-2">
             {/* Double-sided Policy Radio Cards */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-              <h2 className="text-sm font-bold text-slate-900">
+            <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-5 shadow-sm space-y-3">
+              <h2 className="text-sm font-bold text-[#171412]">
                 Double-sided Pricing Policy
               </h2>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -165,8 +165,8 @@ export default function PricingSettingsPage() {
                     key={val}
                     className={`cursor-pointer rounded-xl border-2 p-3.5 text-xs transition ${
                       pricing.policy === val
-                        ? 'border-indigo-600 bg-indigo-50/50'
-                        : 'border-slate-200 hover:border-slate-300'
+                        ? 'border-[#F26A1B] bg-[#FCE8DA]/70/50'
+                        : 'border-[#D9C3A5] hover:border-[#D9C3A5]'
                     }`}
                   >
                     <input
@@ -179,14 +179,14 @@ export default function PricingSettingsPage() {
                       }
                       className="sr-only"
                     />
-                    <p className="font-bold text-slate-900">{title}</p>
-                    <p className="mt-1 text-slate-600">{desc}</p>
+                    <p className="font-bold text-[#171412]">{title}</p>
+                    <p className="mt-1 text-[#4D443B]">{desc}</p>
                   </label>
                 ))}
               </div>
 
               {/* Live Example Calculator */}
-              <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+              <div className="rounded-xl bg-[#F3ECE0] p-3 text-xs text-[#4D443B] flex flex-wrap items-center justify-between gap-2">
                 <span>
                   Live example: A4 B&amp;W Double-sided for{' '}
                   <input
@@ -197,22 +197,22 @@ export default function PricingSettingsPage() {
                     onChange={(e) =>
                       setExPages(Math.max(1, parseInt(e.target.value || '1', 10)))
                     }
-                    className="w-14 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center font-semibold"
+                    className="w-14 rounded border border-[#D9C3A5] bg-[#FAF6EE] px-1.5 py-0.5 text-center font-semibold"
                   />{' '}
                   pages
                 </span>
-                <strong className="text-sm text-indigo-700">
+                <strong className="text-sm text-[#D8580E]">
                   = ₹{paiseToRupees(exampleCalc.totalPricePaise).toFixed(2)}
                 </strong>
               </div>
             </div>
 
             {/* Rates */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-5 shadow-sm space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-900">Print Rates (₹)</h2>
+                <h2 className="text-sm font-bold text-[#171412]">Print Rates (₹)</h2>
                 <div className="flex gap-4 text-xs">
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                  <label className="inline-flex items-center gap-1.5 font-medium text-[#4D443B]">
                     <input
                       type="checkbox"
                       checked={colourEnabled}
@@ -220,7 +220,7 @@ export default function PricingSettingsPage() {
                     />
                     Enable Colour
                   </label>
-                  <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                  <label className="inline-flex items-center gap-1.5 font-medium text-[#4D443B]">
                     <input
                       type="checkbox"
                       checked={a3Enabled}
@@ -245,7 +245,7 @@ export default function PricingSettingsPage() {
                   ] as const
                 ).map(([key, label]) => (
                   <div key={key}>
-                    <label className="block text-xs font-medium text-slate-600">
+                    <label className="block text-xs font-medium text-[#4D443B]">
                       {label} (₹)
                     </label>
                     <input
@@ -263,7 +263,7 @@ export default function PricingSettingsPage() {
                           },
                         }))
                       }
-                      className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                      className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
                     />
                   </div>
                 ))}
@@ -271,13 +271,13 @@ export default function PricingSettingsPage() {
             </div>
 
             {/* Min Order & Volume Tiers */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-              <h2 className="text-sm font-bold text-slate-900">
+            <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-5 shadow-sm space-y-4">
+              <h2 className="text-sm font-bold text-[#171412]">
                 Minimum Order &amp; Volume Discounts
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600">
+                  <label className="block text-xs font-medium text-[#4D443B]">
                     Minimum Order Charge (₹, 0 = none)
                   </label>
                   <input
@@ -293,11 +293,11 @@ export default function PricingSettingsPage() {
                         ),
                       }))
                     }
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600">
+                  <label className="block text-xs font-medium text-[#4D443B]">
                     100+ Pages Discount (%)
                   </label>
                   <input
@@ -312,16 +312,16 @@ export default function PricingSettingsPage() {
                         volumeTiers: pct > 0 ? [{ minPages: 100, discountPercent: pct }] : [],
                       }));
                     }}
-                    className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
                   />
                 </div>
               </div>
             </div>
 
             {/* Optional Add-ons (D4) */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+            <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-5 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-900">
+                <h2 className="text-sm font-bold text-[#171412]">
                   Optional Flat-Fee Add-ons (Binding, Lamination)
                 </h2>
                 <button
@@ -336,7 +336,7 @@ export default function PricingSettingsPage() {
                       },
                     ])
                   }
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#D9C3A5] px-2.5 py-1 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
                 >
                   <Plus className="h-3.5 w-3.5" /> Add
                 </button>
@@ -354,7 +354,7 @@ export default function PricingSettingsPage() {
                         ),
                       )
                     }
-                    className="min-h-[40px] flex-1 rounded-lg border border-slate-300 px-3 text-sm"
+                    className="min-h-[40px] flex-1 rounded-xl border border-[#D9C3A5] px-3 text-sm"
                   />
                   <input
                     type="number"
@@ -370,12 +370,12 @@ export default function PricingSettingsPage() {
                         ),
                       )
                     }
-                    className="min-h-[40px] w-24 rounded-lg border border-slate-300 px-3 text-sm"
+                    className="min-h-[40px] w-24 rounded-xl border border-[#D9C3A5] px-3 text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setAddons((prev) => prev.filter((_, i) => i !== idx))}
-                    className="p-2 text-slate-400 hover:text-red-600"
+                    className="p-2 text-[#786B5D] hover:text-red-600"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -387,7 +387,7 @@ export default function PricingSettingsPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                className="min-h-[44px] rounded-xl bg-[#F26A1B] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#D8580E] disabled:opacity-50"
               >
                 {saving ? 'Saving...' : 'Save Pricing & Services'}
               </button>
@@ -401,12 +401,12 @@ export default function PricingSettingsPage() {
 
           {/* Live Storefront Preview Card */}
           <div className="space-y-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-5 shadow-sm">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#786B5D]">
                 Customer Storefront Preview
               </p>
-              <h3 className="mt-2 text-base font-bold text-slate-900">{shop.name}</h3>
-              <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-xs">
+              <h3 className="mt-2 text-base font-bold text-[#171412]">{shop.name}</h3>
+              <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-[#F3ECE0] p-3 text-xs">
                 <div>A4 B&amp;W 1-side: <strong>₹{pricing.rates.A4_BW_SINGLE}</strong></div>
                 <div>A4 B&amp;W 2-side: <strong>₹{pricing.rates.A4_BW_DOUBLE}</strong></div>
                 {colourEnabled && (
@@ -417,10 +417,10 @@ export default function PricingSettingsPage() {
                 )}
               </div>
               {!a3Enabled && (
-                <p className="mt-2 text-xs text-slate-500">A3 paper option is hidden.</p>
+                <p className="mt-2 text-xs text-[#786B5D]">A3 paper option is hidden.</p>
               )}
               {(pricing.minOrderPaise || 0) > 0 && (
-                <p className="mt-2 text-xs text-slate-600">
+                <p className="mt-2 text-xs text-[#4D443B]">
                   Minimum order: ₹{paiseToRupees(pricing.minOrderPaise || 0).toFixed(0)}
                 </p>
               )}

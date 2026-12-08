@@ -556,7 +556,7 @@ export default function CustomerShopPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4 text-slate-500">
+      <div className="flex min-h-screen items-center justify-center p-4 text-[#786B5D]">
         Loading shop storefront...
       </div>
     );
@@ -595,18 +595,18 @@ export default function CustomerShopPage() {
         : 'bg-emerald-50 text-emerald-700';
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-slate-50 pb-36">
+    <div className="min-h-screen overflow-x-hidden bg-[#F3ECE0] pb-36">
       {/* Storefront Header (C1) */}
-      <header className="border-b border-slate-200 bg-white px-4 py-4">
+      <header className="border-b border-[#D9C3A5] bg-[#FAF6EE] px-4 py-4">
         <div className="mx-auto max-w-2xl">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <img
                 src="/smartprint-icon.jpg"
                 alt="SmartPrint"
-                className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+                className="h-9 w-9 shrink-0 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] object-contain p-0.5"
               />
-              <h1 className="text-lg font-bold text-slate-900">{shop.name}</h1>
+              <h1 className="text-lg font-bold text-[#171412]">{shop.name}</h1>
             </div>
 
             <div className="flex items-center gap-2">
@@ -627,7 +627,7 @@ export default function CustomerShopPage() {
                     // ignore
                   }
                 }}
-                className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700"
+                className="min-h-[36px] rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2 text-xs font-medium text-[#4D443B]"
               >
                 <option value="en">EN</option>
                 <option value="hi">हिं</option>
@@ -636,13 +636,13 @@ export default function CustomerShopPage() {
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600">
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-[#4D443B]">
             {shop.address && (
               <a
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.address)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[32px] items-center gap-1 text-indigo-600 hover:underline"
+                className="inline-flex min-h-[32px] items-center gap-1 text-[#F26A1B] hover:underline"
               >
                 <MapPin className="h-3.5 w-3.5" /> {shop.address}
               </a>
@@ -650,7 +650,7 @@ export default function CustomerShopPage() {
             {shop.contact && (
               <a
                 href={`tel:${shop.contact}`}
-                className="inline-flex min-h-[32px] items-center gap-1 text-indigo-600 hover:underline"
+                className="inline-flex min-h-[32px] items-center gap-1 text-[#F26A1B] hover:underline"
               >
                 <Phone className="h-3.5 w-3.5" /> {shop.contact}
               </a>
@@ -663,37 +663,37 @@ export default function CustomerShopPage() {
           </div>
 
           {/* 3-step How it works strip */}
-          <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-indigo-50/70 px-3 py-2 text-center text-[11px] font-medium text-indigo-900">
+          <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-[#FCE8DA]/70/70 px-3 py-2 text-center text-[11px] font-medium text-[#171412]">
             <span>1. Upload files</span>
             <span>2. Pick settings</span>
             <span>3. Pay at counter</span>
           </div>
 
           {/* Rate Card */}
-          <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs sm:grid-cols-4">
+          <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-[#F3ECE0] p-2.5 text-xs sm:grid-cols-4">
             <div>
-              <span className="text-slate-500">A4 B&amp;W 1-side:</span>{' '}
-              <strong className="text-slate-800">₹{pricing.rates.A4_BW_SINGLE}</strong>
+              <span className="text-[#786B5D]">A4 B&amp;W 1-side:</span>{' '}
+              <strong className="text-[#171412]">₹{pricing.rates.A4_BW_SINGLE}</strong>
             </div>
             <div>
-              <span className="text-slate-500">A4 B&amp;W 2-side:</span>{' '}
-              <strong className="text-slate-800">₹{pricing.rates.A4_BW_DOUBLE}</strong>
+              <span className="text-[#786B5D]">A4 B&amp;W 2-side:</span>{' '}
+              <strong className="text-[#171412]">₹{pricing.rates.A4_BW_DOUBLE}</strong>
             </div>
             {services.colour !== false && (
               <>
                 <div>
-                  <span className="text-slate-500">A4 Colour 1-side:</span>{' '}
-                  <strong className="text-slate-800">₹{pricing.rates.A4_COLOUR_SINGLE}</strong>
+                  <span className="text-[#786B5D]">A4 Colour 1-side:</span>{' '}
+                  <strong className="text-[#171412]">₹{pricing.rates.A4_COLOUR_SINGLE}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500">A4 Colour 2-side:</span>{' '}
-                  <strong className="text-slate-800">₹{pricing.rates.A4_COLOUR_DOUBLE}</strong>
+                  <span className="text-[#786B5D]">A4 Colour 2-side:</span>{' '}
+                  <strong className="text-[#171412]">₹{pricing.rates.A4_COLOUR_DOUBLE}</strong>
                 </div>
               </>
             )}
           </div>
 
-          <p className="mt-2 text-[11px] text-slate-500">{t.privacyLine}</p>
+          <p className="mt-2 text-[11px] text-[#786B5D]">{t.privacyLine}</p>
         </div>
       </header>
 
@@ -711,7 +711,7 @@ export default function CustomerShopPage() {
         )}
 
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
@@ -732,21 +732,21 @@ export default function CustomerShopPage() {
               }}
               className={`rounded-2xl border-2 border-dashed p-5 text-center transition ${
                 shopBlocked
-                  ? 'border-slate-200 bg-slate-100 opacity-60'
+                  ? 'border-[#D9C3A5] bg-[#E9DEC9] opacity-60'
                   : dragActive
-                    ? 'border-indigo-600 bg-indigo-50'
-                    : 'border-indigo-300 bg-white hover:border-indigo-500'
+                    ? 'border-[#F26A1B] bg-[#FCE8DA]/70'
+                    : 'border-[#F26A1B]/50 bg-[#FAF6EE] hover:border-[#F26A1B]'
               }`}
             >
-              <Upload className="mx-auto h-7 w-7 text-indigo-600" />
-              <p className="mt-2 text-sm font-semibold text-slate-900">
+              <Upload className="mx-auto h-7 w-7 text-[#F26A1B]" />
+              <p className="mt-2 text-sm font-semibold text-[#171412]">
                 {docs.length > 0 ? 'Add more files' : t.uploadTap}
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-[#786B5D]">
                 PDF, JPG, JPEG, PNG (up to 25 MB • phone photos auto-optimized)
               </p>
               <div className="mt-3 flex flex-wrap justify-center gap-2">
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700">
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#F26A1B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#D8580E]">
                   <Upload className="h-4 w-4" /> Choose Files
                   <input
                     type="file"
@@ -757,7 +757,7 @@ export default function CustomerShopPage() {
                     onChange={(e) => handleFilesSelected(e.target.files)}
                   />
                 </label>
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-4 py-2 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]">
                   <Camera className="h-4 w-4" /> Take Photo
                   <input
                     type="file"
@@ -780,7 +780,7 @@ export default function CustomerShopPage() {
               return (
                 <div
                   key={doc.localId}
-                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                  className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-4 shadow-sm"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <button
@@ -792,18 +792,18 @@ export default function CustomerShopPage() {
                         <img
                           src={doc.thumbnailUrl}
                           alt={doc.originalFilename}
-                          className="h-14 w-11 shrink-0 rounded border border-slate-200 object-cover"
+                          className="h-14 w-11 shrink-0 rounded border border-[#D9C3A5] object-cover"
                         />
                       ) : (
-                        <div className="flex h-14 w-11 shrink-0 items-center justify-center rounded border border-slate-200 bg-indigo-50 text-indigo-600">
+                        <div className="flex h-14 w-11 shrink-0 items-center justify-center rounded border border-[#D9C3A5] bg-[#FCE8DA]/70 text-[#F26A1B]">
                           <FileText className="h-5 w-5" />
                         </div>
                       )}
                       <div>
-                        <p className="text-sm font-semibold text-slate-900 break-all">
+                        <p className="text-sm font-semibold text-[#171412] break-all">
                           {doc.originalFilename}
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-[#786B5D]">
                           {doc.uploadStatus === 'uploading'
                             ? 'Uploading & counting pages...'
                             : doc.uploadStatus === 'error'
@@ -820,7 +820,7 @@ export default function CustomerShopPage() {
                             type="button"
                             disabled={idx === 0}
                             onClick={() => moveDoc(idx, -1)}
-                            className="min-h-[36px] min-w-[36px] rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
+                            className="min-h-[36px] min-w-[36px] rounded-xl p-1.5 text-[#786B5D] hover:bg-[#E9DEC9] disabled:opacity-30"
                             aria-label="Move up"
                           >
                             <ArrowUp className="h-4 w-4" />
@@ -829,7 +829,7 @@ export default function CustomerShopPage() {
                             type="button"
                             disabled={idx === docs.length - 1}
                             onClick={() => moveDoc(idx, 1)}
-                            className="min-h-[36px] min-w-[36px] rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
+                            className="min-h-[36px] min-w-[36px] rounded-xl p-1.5 text-[#786B5D] hover:bg-[#E9DEC9] disabled:opacity-30"
                             aria-label="Move down"
                           >
                             <ArrowDown className="h-4 w-4" />
@@ -839,7 +839,7 @@ export default function CustomerShopPage() {
                       <button
                         type="button"
                         onClick={() => removeDoc(idx)}
-                        className="min-h-[36px] min-w-[36px] rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        className="min-h-[36px] min-w-[36px] rounded-xl p-1.5 text-[#786B5D] hover:bg-red-50 hover:text-red-600"
                         aria-label="Remove document"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -860,7 +860,7 @@ export default function CustomerShopPage() {
                         );
                         uploadSingleFile(doc.localId, doc.localFile!);
                       }}
-                      className="mt-2 inline-flex items-center gap-1 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700"
+                      className="mt-2 inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700"
                     >
                       <RefreshCw className="h-3.5 w-3.5" /> Retry Upload
                     </button>
@@ -871,14 +871,14 @@ export default function CustomerShopPage() {
                     <button
                       type="button"
                       onClick={() => applyPreset(idx, 'BW_NOTES')}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-slate-300 bg-slate-50 px-3 text-xs font-medium text-slate-700 hover:bg-indigo-50"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#D9C3A5] bg-[#F3ECE0] px-3 text-xs font-medium text-[#4D443B] hover:bg-[#FCE8DA]/70"
                     >
-                      <Sparkles className="h-3 w-3 text-indigo-600" /> B&amp;W notes
+                      <Sparkles className="h-3 w-3 text-[#F26A1B]" /> B&amp;W notes
                     </button>
                     <button
                       type="button"
                       onClick={() => applyPreset(idx, 'BW_DUPLEX')}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-slate-300 bg-slate-50 px-3 text-xs font-medium text-slate-700 hover:bg-indigo-50"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#D9C3A5] bg-[#F3ECE0] px-3 text-xs font-medium text-[#4D443B] hover:bg-[#FCE8DA]/70"
                     >
                       B&amp;W double-sided
                     </button>
@@ -895,7 +895,7 @@ export default function CustomerShopPage() {
                       <button
                         type="button"
                         onClick={() => applyToAllDocuments(idx)}
-                        className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                        className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#F26A1B]/35 bg-[#FCE8DA]/70 px-3 text-xs font-semibold text-[#D8580E] hover:bg-[#FCE8DA]"
                       >
                         <CopyCheck className="h-3.5 w-3.5" /> Apply to all
                       </button>
@@ -905,7 +905,7 @@ export default function CustomerShopPage() {
                   {/* Settings Grid */}
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
                     <div>
-                      <label className="block text-xs font-medium text-slate-500">
+                      <label className="block text-xs font-medium text-[#786B5D]">
                         Colour
                       </label>
                       <select
@@ -913,7 +913,7 @@ export default function CustomerShopPage() {
                         onChange={(e) =>
                           updateDoc(idx, { colourMode: e.target.value as ColourMode })
                         }
-                        className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 text-sm"
                       >
                         <option value="BW">Black &amp; White</option>
                         {services.colour !== false && (
@@ -923,7 +923,7 @@ export default function CustomerShopPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-500">
+                      <label className="block text-xs font-medium text-[#786B5D]">
                         Sides
                       </label>
                       <select
@@ -931,7 +931,7 @@ export default function CustomerShopPage() {
                         onChange={(e) =>
                           updateDoc(idx, { duplexMode: e.target.value as DuplexMode })
                         }
-                        className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 text-sm"
                       >
                         <option value="SINGLE_SIDED">Single-sided</option>
                         <option value="DOUBLE_SIDED">Double-sided</option>
@@ -939,7 +939,7 @@ export default function CustomerShopPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-500">
+                      <label className="block text-xs font-medium text-[#786B5D]">
                         Paper Size
                       </label>
                       <select
@@ -947,7 +947,7 @@ export default function CustomerShopPage() {
                         onChange={(e) =>
                           updateDoc(idx, { paperSize: e.target.value as PaperSize })
                         }
-                        className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 text-sm"
                       >
                         <option value="A4">A4</option>
                         {services.a3 !== false && <option value="A3">A3</option>}
@@ -955,7 +955,7 @@ export default function CustomerShopPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-500">
+                      <label className="block text-xs font-medium text-[#786B5D]">
                         Orientation
                       </label>
                       <select
@@ -963,7 +963,7 @@ export default function CustomerShopPage() {
                         onChange={(e) =>
                           updateDoc(idx, { orientation: e.target.value as Orientation })
                         }
-                        className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm"
+                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 text-sm"
                       >
                         <option value="PORTRAIT">Portrait</option>
                         <option value="LANDSCAPE">Landscape</option>
@@ -971,16 +971,16 @@ export default function CustomerShopPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-500">
+                      <label className="block text-xs font-medium text-[#786B5D]">
                         Copies
                       </label>
-                      <div className="mt-1 flex min-h-[44px] items-center rounded-lg border border-slate-300 bg-white">
+                      <div className="mt-1 flex min-h-[44px] items-center rounded-xl border border-[#D9C3A5] bg-[#FAF6EE]">
                         <button
                           type="button"
                           onClick={() =>
                             updateDoc(idx, { copies: Math.max(1, doc.copies - 1) })
                           }
-                          className="min-h-[44px] min-w-[40px] text-base font-bold text-slate-600 hover:bg-slate-50"
+                          className="min-h-[44px] min-w-[40px] text-base font-bold text-[#4D443B] hover:bg-[#E9DEC9]"
                           aria-label="Decrease copies"
                         >
                           −
@@ -993,7 +993,7 @@ export default function CustomerShopPage() {
                           onClick={() =>
                             updateDoc(idx, { copies: Math.min(500, doc.copies + 1) })
                           }
-                          className="min-h-[44px] min-w-[40px] text-base font-bold text-slate-600 hover:bg-slate-50"
+                          className="min-h-[44px] min-w-[40px] text-base font-bold text-[#4D443B] hover:bg-[#E9DEC9]"
                           aria-label="Increase copies"
                         >
                           +
@@ -1002,7 +1002,7 @@ export default function CustomerShopPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-slate-500">
+                      <label className="block text-xs font-medium text-[#786B5D]">
                         Page Range ({selectedPages}p)
                       </label>
                       <input
@@ -1010,8 +1010,8 @@ export default function CustomerShopPage() {
                         placeholder="All (e.g. 1-5, 8)"
                         value={doc.pageRange}
                         onChange={(e) => updateDoc(idx, { pageRange: e.target.value })}
-                        className={`mt-1 min-h-[44px] w-full rounded-lg border px-2.5 text-sm ${
-                          rangeError ? 'border-red-400 bg-red-50' : 'border-slate-300'
+                        className={`mt-1 min-h-[44px] w-full rounded-xl border px-2.5 text-sm ${
+                          rangeError ? 'border-red-400 bg-red-50' : 'border-[#D9C3A5]'
                         }`}
                       />
                       {rangeError && (
@@ -1021,14 +1021,14 @@ export default function CustomerShopPage() {
                   </div>
 
                   {/* Expandable Price Breakdown (C5) */}
-                  <div className="mt-3 border-t border-slate-100 pt-2.5 text-sm">
+                  <div className="mt-3 border-t border-[#E9DEC9] pt-2.5 text-sm">
                     <div className="flex items-center justify-between">
                       <button
                         type="button"
                         onClick={() =>
                           updateDoc(idx, { showBreakdown: !doc.showBreakdown })
                         }
-                        className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#F26A1B] hover:underline"
                       >
                         Price breakdown
                         {doc.showBreakdown ? (
@@ -1037,19 +1037,19 @@ export default function CustomerShopPage() {
                           <ChevronDown className="h-3.5 w-3.5" />
                         )}
                       </button>
-                      <span className="font-bold text-slate-900">
+                      <span className="font-bold text-[#171412]">
                         ₹{paiseToRupees(calc.totalPricePaise).toFixed(2)}
                       </span>
                     </div>
                     {doc.showBreakdown && (
-                      <div className="mt-2 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600 space-y-1">
+                      <div className="mt-2 rounded-xl bg-[#F3ECE0] p-2.5 text-xs text-[#4D443B] space-y-1">
                         <p>
                           {calc.selectedPages} pages × {doc.copies}{' '}
                           {doc.copies === 1 ? 'copy' : 'copies'} = ₹
                           {paiseToRupees(calc.totalPricePaise).toFixed(2)}
                         </p>
                         {doc.duplexMode === 'DOUBLE_SIDED' && (
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-[11px] text-[#786B5D]">
                             {pricing.policy === 'PER_PHYSICAL_SHEET'
                               ? 'Policy: Double-sided is billed per physical sheet (odd last page counts as 1 sheet).'
                               : 'Policy: Double-sided pairs 2 pages per sheet; any trailing odd page is billed at the single-sided rate.'}
@@ -1064,8 +1064,8 @@ export default function CustomerShopPage() {
 
             {/* Optional Shop Add-ons (D4) */}
             {addons.length > 0 && docs.length > 0 && (
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-4 shadow-sm">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#786B5D]">
                   Optional Add-ons
                 </h2>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -1082,10 +1082,10 @@ export default function CustomerShopPage() {
                               : [...prev, addon.id],
                           )
                         }
-                        className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                        className={`min-h-[40px] rounded-xl border px-3 py-1.5 text-xs font-medium ${
                           checked
-                            ? 'border-indigo-600 bg-indigo-50 text-indigo-800'
-                            : 'border-slate-300 bg-white text-slate-700'
+                            ? 'border-[#F26A1B] bg-[#FCE8DA]/70 text-[#B84707]'
+                            : 'border-[#D9C3A5] bg-[#FAF6EE] text-[#4D443B]'
                         }`}
                       >
                         {addon.label} (+₹{paiseToRupees(addon.pricePaise).toFixed(0)})
@@ -1099,25 +1099,25 @@ export default function CustomerShopPage() {
         ) : (
           /* Review Step (C6) */
           <div className="space-y-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+            <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-5 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-slate-900">
+                <h2 className="text-base font-bold text-[#171412]">
                   Review Your Print Order
                 </h2>
                 <button
                   type="button"
                   onClick={() => setStep('configure')}
-                  className="text-xs font-semibold text-indigo-600 hover:underline"
+                  className="text-xs font-semibold text-[#F26A1B] hover:underline"
                 >
                   Edit files
                 </button>
               </div>
-              <ul className="divide-y divide-slate-100 text-sm">
+              <ul className="divide-y divide-[#E9DEC9] text-sm">
                 {readyDocs.map((d, i) => (
                   <li key={d.localId} className="flex justify-between py-2">
                     <div>
-                      <p className="font-medium text-slate-800">{d.originalFilename}</p>
-                      <p className="text-xs text-slate-500">
+                      <p className="font-medium text-[#171412]">{d.originalFilename}</p>
+                      <p className="text-xs text-[#786B5D]">
                         {d.copies}x • {d.colourMode} •{' '}
                         {d.duplexMode === 'DOUBLE_SIDED' ? 'Double-sided' : 'Single-sided'} •{' '}
                         {d.paperSize}
@@ -1136,7 +1136,7 @@ export default function CustomerShopPage() {
                 </div>
               )}
               {orderTotals.minOrderSurchargePaise > 0 && (
-                <div className="flex justify-between text-xs text-slate-600">
+                <div className="flex justify-between text-xs text-[#4D443B]">
                   <span>Minimum order adjustment</span>
                   <span>
                     +₹{paiseToRupees(orderTotals.minOrderSurchargePaise).toFixed(2)}
@@ -1145,9 +1145,9 @@ export default function CustomerShopPage() {
               )}
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+            <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-5 shadow-sm space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-[#4D443B]">
                   Your Name <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -1156,11 +1156,11 @@ export default function CustomerShopPage() {
                   value={customerReference}
                   onChange={(e) => setCustomerReference(e.target.value)}
                   placeholder="Required so the shopkeeper can call your name"
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label className="block text-xs font-medium text-[#4D443B]">
                   Phone Number (Optional)
                 </label>
                 <input
@@ -1168,11 +1168,11 @@ export default function CustomerShopPage() {
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="Used only for ready notifications if enabled"
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label className="block text-xs font-medium text-[#4D443B]">
                   Notes to Shopkeeper ({notes.length}/200)
                 </label>
                 <textarea
@@ -1181,10 +1181,10 @@ export default function CustomerShopPage() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. Staple top-left, spiral bind"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
                 />
               </div>
-              <p className="text-xs text-slate-500">{t.privacyLine}</p>
+              <p className="text-xs text-[#786B5D]">{t.privacyLine}</p>
             </div>
           </div>
         )}
@@ -1192,11 +1192,11 @@ export default function CustomerShopPage() {
 
       {/* Sticky Bottom Bar */}
       {readyDocs.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white px-4 py-3 shadow-lg">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#D9C3A5] bg-[#FAF6EE] px-4 py-3 shadow-lg">
           <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
             <div>
-              <p className="text-xs text-slate-500">{t.payAtCounter}</p>
-              <p className="text-xl font-bold text-slate-900">
+              <p className="text-xs text-[#786B5D]">{t.payAtCounter}</p>
+              <p className="text-xl font-bold text-[#171412]">
                 ₹{paiseToRupees(orderTotals.totalAmountPaise).toFixed(2)}
               </p>
             </div>
@@ -1206,7 +1206,7 @@ export default function CustomerShopPage() {
                 type="button"
                 disabled={hasUploading || hasRangeError || shopBlocked}
                 onClick={() => setStep('review')}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#F26A1B] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#D8580E] disabled:opacity-50"
               >
                 Review Order
               </button>
@@ -1215,7 +1215,7 @@ export default function CustomerShopPage() {
                 type="button"
                 disabled={submitting || !customerReference.trim() || shopBlocked}
                 onClick={handleSubmitOrder}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#F26A1B] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#D8580E] disabled:opacity-50"
               >
                 <CheckCircle2 className="h-4 w-4" />
                 {submitting ? 'Submitting...' : t.submitOrder}
@@ -1228,13 +1228,13 @@ export default function CustomerShopPage() {
       {/* Full Preview & Interactive Page Picker Modal (C3) */}
       {previewDocIndex !== null && docs[previewDocIndex] && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="flex max-h-[88vh] w-full max-w-xl flex-col rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+          <div className="flex max-h-[88vh] w-full max-w-xl flex-col rounded-2xl bg-[#FAF6EE] shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#D9C3A5] px-5 py-3.5">
               <div>
-                <h2 className="text-sm font-bold text-slate-900">
+                <h2 className="text-sm font-bold text-[#171412]">
                   {docs[previewDocIndex].originalFilename}
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#786B5D]">
                   Tap pages to include/exclude ({selectedPagesSet.size} of{' '}
                   {docs[previewDocIndex].pageCount} selected)
                 </p>
@@ -1242,14 +1242,14 @@ export default function CustomerShopPage() {
               <button
                 type="button"
                 onClick={() => setPreviewDocIndex(null)}
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+                className="rounded-xl p-1.5 text-[#786B5D] hover:bg-[#E9DEC9]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               {modalThumbs.length === 0 ? (
-                <p className="py-8 text-center text-xs text-slate-500">
+                <p className="py-8 text-center text-xs text-[#786B5D]">
                   Rendering page thumbnails...
                 </p>
               ) : (
@@ -1269,10 +1269,10 @@ export default function CustomerShopPage() {
                             return next;
                           });
                         }}
-                        className={`rounded-lg border-2 p-1 text-center transition ${
+                        className={`rounded-xl border-2 p-1 text-center transition ${
                           active
-                            ? 'border-indigo-600 bg-indigo-50'
-                            : 'border-slate-200 opacity-50'
+                            ? 'border-[#F26A1B] bg-[#FCE8DA]/70'
+                            : 'border-[#D9C3A5] opacity-50'
                         }`}
                       >
                         <img
@@ -1280,7 +1280,7 @@ export default function CustomerShopPage() {
                           alt={`Page ${pageNum}`}
                           className="mx-auto h-28 w-full object-contain"
                         />
-                        <span className="mt-1 block text-[11px] font-semibold text-slate-700">
+                        <span className="mt-1 block text-[11px] font-semibold text-[#4D443B]">
                           Page {pageNum}
                         </span>
                       </button>
@@ -1289,18 +1289,18 @@ export default function CustomerShopPage() {
                 </div>
               )}
             </div>
-            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">
+            <div className="flex justify-end gap-2 border-t border-[#D9C3A5] px-5 py-3">
               <button
                 type="button"
                 onClick={() => setPreviewDocIndex(null)}
-                className="min-h-[40px] rounded-lg px-4 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                className="min-h-[40px] rounded-xl px-4 text-xs font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={applyPickedPages}
-                className="min-h-[40px] rounded-lg bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700"
+                className="min-h-[40px] rounded-xl bg-[#F26A1B] px-4 text-xs font-semibold text-white hover:bg-[#D8580E]"
               >
                 Apply Page Range
               </button>

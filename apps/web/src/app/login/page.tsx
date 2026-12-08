@@ -74,22 +74,26 @@ function LoginForm() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+    <div className="relative flex min-h-screen items-center justify-center bg-[#F3ECE0] px-4 py-10 text-[#171412]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_70%_50%_at_50%_0%,rgba(242,106,27,0.1),rgba(217,195,165,0.22)_50%,transparent_80%)]"
+      />
+      <div className="relative z-10 w-full max-w-md rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-8 shadow-sm">
         <Link href="/" className="flex items-center justify-center">
           <img
             src="/smartprint-logo.jpg"
             alt="SmartPrint"
-            className="h-20 w-auto object-contain"
+            className="h-20 w-auto rounded-xl object-contain"
           />
         </Link>
 
-        <h1 className="mt-6 text-center text-lg font-semibold text-slate-900">
+        <h1 className="mt-6 text-center text-xl font-bold tracking-tight text-[#171412]">
           {mode === 'login' ? 'Shopkeeper Sign In' : 'Create Shop Owner Account'}
         </h1>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="mt-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">
             {error}
           </div>
         )}
@@ -98,7 +102,7 @@ function LoginForm() {
           {mode === 'register' && (
             <>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label className="block text-xs font-semibold text-[#5E5448]">
                   Full Name
                 </label>
                 <input
@@ -106,25 +110,25 @@ function LoginForm() {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#F3ECE0]/50 px-3.5 py-2 text-sm text-[#171412] focus:border-[#F26A1B] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-600">
+                <label className="block text-xs font-semibold text-[#5E5448]">
                   Phone (Optional)
                 </label>
                 <input
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#F3ECE0]/50 px-3.5 py-2 text-sm text-[#171412] focus:border-[#F26A1B] focus:outline-none"
                 />
               </div>
             </>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-600">
+            <label className="block text-xs font-semibold text-[#5E5448]">
               Email
             </label>
             <input
@@ -132,12 +136,12 @@ function LoginForm() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#F3ECE0]/50 px-3.5 py-2 text-sm text-[#171412] focus:border-[#F26A1B] focus:outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600">
+            <label className="block text-xs font-semibold text-[#5E5448]">
               Password
             </label>
             <input
@@ -146,13 +150,13 @@ function LoginForm() {
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#F3ECE0]/50 px-3.5 py-2 text-sm text-[#171412] focus:border-[#F26A1B] focus:outline-none"
             />
           </div>
 
           {mode === 'register' && (
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-semibold text-[#5E5448]">
                 Referral Code (Optional)
               </label>
               <input
@@ -160,7 +164,7 @@ function LoginForm() {
                 value={referralCode}
                 onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
                 placeholder="e.g. SP1A2B3C"
-                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#F3ECE0]/50 px-3.5 py-2 text-sm uppercase text-[#171412] placeholder-[#786B5D] focus:border-[#F26A1B] focus:outline-none"
               />
             </div>
           )}
@@ -168,7 +172,7 @@ function LoginForm() {
           <button
             type="submit"
             disabled={loading}
-            className="min-h-[44px] w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="min-h-[44px] w-full rounded-xl bg-[#F26A1B] py-2.5 text-sm font-semibold text-[#FAF6EE] shadow-xs transition-colors hover:bg-[#D8580E] disabled:opacity-50"
           >
             {loading
               ? 'Please wait...'
@@ -179,9 +183,9 @@ function LoginForm() {
         </form>
 
         <div className="my-5 flex items-center gap-3">
-          <div className="h-px flex-1 bg-slate-200" />
-          <span className="text-xs font-medium uppercase text-slate-400">or</span>
-          <div className="h-px flex-1 bg-slate-200" />
+          <div className="h-px flex-1 bg-[#D9C3A5]" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#786B5D]">or</span>
+          <div className="h-px flex-1 bg-[#D9C3A5]" />
         </div>
 
         <button
@@ -193,7 +197,7 @@ function LoginForm() {
                 : '';
             window.location.href = `${API_URL}/auth/google${refQuery}`;
           }}
-          className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#D9C3A5] bg-[#F3ECE0]/70 px-4 py-2.5 text-sm font-semibold text-[#171412] transition-colors hover:bg-[#E9DEC9]"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -216,7 +220,7 @@ function LoginForm() {
           Continue with Google
         </button>
 
-        <div className="mt-5 text-center text-sm text-slate-500">
+        <div className="mt-5 text-center text-sm text-[#5E5448]">
           {mode === 'login' ? (
             <>
               New shop owner?{' '}
@@ -226,7 +230,7 @@ function LoginForm() {
                   setMode('register');
                   setError(null);
                 }}
-                className="font-medium text-indigo-600 hover:underline"
+                className="font-semibold text-[#F26A1B] hover:underline"
               >
                 Register here
               </button>
@@ -240,7 +244,7 @@ function LoginForm() {
                   setMode('login');
                   setError(null);
                 }}
-                className="font-medium text-indigo-600 hover:underline"
+                className="font-semibold text-[#F26A1B] hover:underline"
               >
                 Sign in
               </button>
@@ -256,7 +260,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center text-slate-500">
+        <div className="flex min-h-screen items-center justify-center bg-[#F3ECE0] text-[#5E5448]">
           Loading...
         </div>
       }

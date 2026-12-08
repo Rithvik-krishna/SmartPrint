@@ -68,10 +68,10 @@ interface TrackedOrder {
 }
 
 const STATUS_BADGE: Record<string, { label: string; color: string }> = {
-  SUBMITTED: { label: 'Submitted', color: 'bg-slate-100 text-slate-700' },
+  SUBMITTED: { label: 'Submitted', color: 'bg-[#E9DEC9] text-[#4D443B]' },
   WAITING_IN_QUEUE: { label: 'Waiting in Queue', color: 'bg-amber-50 text-amber-700' },
   PROCESSING: { label: 'Processing', color: 'bg-blue-50 text-blue-700' },
-  PRINTING: { label: 'Printing Now', color: 'bg-indigo-100 text-indigo-700' },
+  PRINTING: { label: 'Printing Now', color: 'bg-[#FCE8DA] text-[#D8580E]' },
   READY_FOR_COLLECTION: {
     label: 'Ready for Collection',
     color: 'bg-emerald-100 text-emerald-800',
@@ -80,7 +80,7 @@ const STATUS_BADGE: Record<string, { label: string; color: string }> = {
   COMPLETED: { label: 'Completed', color: 'bg-emerald-100 text-emerald-800' },
   ON_HOLD: { label: 'On Hold', color: 'bg-orange-100 text-orange-800' },
   FAILED: { label: 'Failed', color: 'bg-red-100 text-red-700' },
-  CANCELLED: { label: 'Cancelled', color: 'bg-slate-200 text-slate-600' },
+  CANCELLED: { label: 'Cancelled', color: 'bg-[#D9C3A5] text-[#4D443B]' },
 };
 
 const TERMINAL_OR_COMPLETED = new Set([
@@ -197,7 +197,7 @@ export default function TrackOrderPage() {
 
   if (!order) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4 text-slate-500">
+      <div className="flex min-h-screen items-center justify-center p-4 text-[#786B5D]">
         Loading order status...
       </div>
     );
@@ -205,7 +205,7 @@ export default function TrackOrderPage() {
 
   const badge = STATUS_BADGE[order.orderStatus] || {
     label: order.orderStatus,
-    color: 'bg-slate-100 text-slate-700',
+    color: 'bg-[#E9DEC9] text-[#4D443B]',
   };
 
   const showSubmittedBanner =
@@ -231,7 +231,7 @@ export default function TrackOrderPage() {
     order.remainingBalancePaise > 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-6" aria-live="polite">
+    <div className="min-h-screen bg-[#F3ECE0] px-4 py-6" aria-live="polite">
       <div className="mx-auto max-w-lg space-y-4">
         {/* C8: Full-width Green Ready Banner */}
         {order.orderStatus === 'READY_FOR_COLLECTION' && (
@@ -256,7 +256,7 @@ export default function TrackOrderPage() {
                     amountPaise: order.remainingBalancePaise,
                     ticketNumber: order.ticketNumber,
                   })}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#FAF6EE] px-4 py-2.5 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
                 >
                   <IndianRupee className="h-4 w-4" />
                   Pay ₹{(order.remainingBalancePaise / 100).toFixed(2)} via UPI
@@ -283,16 +283,16 @@ export default function TrackOrderPage() {
           </div>
         )}
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-6 shadow-sm">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+              <p className="text-xs font-medium uppercase tracking-wider text-[#786B5D]">
                 {order.shop.name}
               </p>
-              <h1 className="mt-1 text-3xl font-extrabold text-slate-900">
+              <h1 className="mt-1 text-3xl font-extrabold text-[#171412]">
                 Ticket #{order.ticketNumber}
               </h1>
-              <p className="text-xs text-slate-500">Order ID: {order.orderCode}</p>
+              <p className="text-xs text-[#786B5D]">Order ID: {order.orderCode}</p>
             </div>
             <span
               className={`rounded-full px-3 py-1 text-xs font-semibold ${badge.color}`}
@@ -303,7 +303,7 @@ export default function TrackOrderPage() {
 
           {/* Queue position & ETA */}
           {['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING'].includes(order.orderStatus) && (
-            <div className="mt-3 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-medium text-indigo-900">
+            <div className="mt-3 rounded-xl bg-[#FCE8DA]/70 px-3.5 py-2.5 text-xs font-medium text-[#171412]">
               {(order.ordersAhead ?? 0) === 0
                 ? 'You are next in the queue!'
                 : `${order.ordersAhead} ${order.ordersAhead === 1 ? 'order' : 'orders'} ahead of you • about ${order.estimatedWaitMinutes || 1} min wait`}
@@ -322,10 +322,10 @@ export default function TrackOrderPage() {
               return (
                 <div
                   key={s.label}
-                  className={`rounded-lg py-2 ${
+                  className={`rounded-xl py-2 ${
                     active
-                      ? 'bg-indigo-50 font-semibold text-indigo-700'
-                      : 'text-slate-400'
+                      ? 'bg-[#FCE8DA]/70 font-semibold text-[#D8580E]'
+                      : 'text-[#786B5D]'
                   }`}
                 >
                   <s.Icon className="mx-auto h-4 w-4" />
@@ -335,16 +335,16 @@ export default function TrackOrderPage() {
             })}
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3.5 text-sm">
+          <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-[#F3ECE0] p-3.5 text-sm">
             <div>
-              <p className="text-xs text-slate-500">Total Amount</p>
-              <p className="text-lg font-bold text-slate-900">
+              <p className="text-xs text-[#786B5D]">Total Amount</p>
+              <p className="text-lg font-bold text-[#171412]">
                 ₹{(order.totalAmountPaise / 100).toFixed(2)}
               </p>
             </div>
             <div>
-              <p className="text-xs text-slate-500">Payment</p>
-              <p className="font-semibold text-slate-800">
+              <p className="text-xs text-[#786B5D]">Payment</p>
+              <p className="font-semibold text-[#171412]">
                 {order.paymentStatus === 'PAID'
                   ? 'Paid'
                   : `Pay at counter (₹${(order.remainingBalancePaise / 100).toFixed(2)} due)`}
@@ -372,14 +372,14 @@ export default function TrackOrderPage() {
 
           {/* Collection QR (C7) */}
           {collectionQr && !['CANCELLED', 'COMPLETED'].includes(order.orderStatus) && (
-            <div className="mt-5 border-t border-slate-100 pt-4 text-center">
-              <p className="text-xs font-medium text-slate-500">
+            <div className="mt-5 border-t border-[#E9DEC9] pt-4 text-center">
+              <p className="text-xs font-medium text-[#786B5D]">
                 Collection QR — Show at counter
               </p>
               <img
                 src={collectionQr}
                 alt="Collection QR"
-                className="mx-auto mt-2 h-36 w-36 rounded-lg border border-slate-200"
+                className="mx-auto mt-2 h-36 w-36 rounded-xl border border-[#D9C3A5]"
               />
             </div>
           )}
@@ -392,7 +392,7 @@ export default function TrackOrderPage() {
                 <button
                   type="button"
                   onClick={handleEnableNotify}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#F26A1B]/35 bg-[#FCE8DA]/70 px-3 text-xs font-semibold text-[#D8580E] hover:bg-[#FCE8DA]"
                 >
                   <Bell className="h-4 w-4" /> Notify me when ready
                 </button>
@@ -401,14 +401,14 @@ export default function TrackOrderPage() {
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-3 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
             >
               <Share2 className="h-4 w-4" /> Share on WhatsApp
             </a>
             {order.shop.contact && (
               <a
                 href={`tel:${order.shop.contact}`}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-3 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
               >
                 <Phone className="h-4 w-4" /> Call
               </a>
@@ -418,7 +418,7 @@ export default function TrackOrderPage() {
                 href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.shop.address)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-3 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
               >
                 <MapPin className="h-4 w-4" /> Directions
               </a>
@@ -430,7 +430,7 @@ export default function TrackOrderPage() {
               type="button"
               disabled={cancelling}
               onClick={handleCancelOrder}
-              className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-white px-4 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+              className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-[#FAF6EE] px-4 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
             >
               <XCircle className="h-4 w-4" />
               {cancelling ? 'Cancelling...' : 'Cancel Order'}
@@ -438,19 +438,19 @@ export default function TrackOrderPage() {
           )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-semibold text-slate-900">Documents</h2>
-          <ul className="mt-3 divide-y divide-slate-100">
+        <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-5 shadow-sm">
+          <h2 className="text-sm font-semibold text-[#171412]">Documents</h2>
+          <ul className="mt-3 divide-y divide-[#E9DEC9]">
             {order.documents.map((d) => (
               <li key={d.id} className="flex items-center justify-between py-2.5 text-sm">
                 <div>
-                  <p className="font-medium text-slate-800">{d.originalFilename}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="font-medium text-[#171412]">{d.originalFilename}</p>
+                  <p className="text-xs text-[#786B5D]">
                     {d.pageCount}p • {d.copies}x • {d.colourMode} •{' '}
                     {d.duplexMode === 'DOUBLE_SIDED' ? '2-sided' : '1-sided'} • {d.paperSize}
                   </p>
                 </div>
-                <span className="font-medium text-slate-900">
+                <span className="font-medium text-[#171412]">
                   ₹{(d.totalPricePaise / 100).toFixed(2)}
                 </span>
               </li>
@@ -458,10 +458,10 @@ export default function TrackOrderPage() {
             {order.manualItems?.map((m) => (
               <li key={m.id} className="flex items-center justify-between py-2.5 text-sm">
                 <div>
-                  <p className="font-medium text-slate-800">{m.label}</p>
-                  <p className="text-xs text-slate-500">Qty: {m.quantity}</p>
+                  <p className="font-medium text-[#171412]">{m.label}</p>
+                  <p className="text-xs text-[#786B5D]">Qty: {m.quantity}</p>
                 </div>
-                <span className="font-medium text-slate-900">
+                <span className="font-medium text-[#171412]">
                   ₹{(m.totalPricePaise / 100).toFixed(2)}
                 </span>
               </li>
@@ -469,13 +469,13 @@ export default function TrackOrderPage() {
           </ul>
 
           {order.priceAdjustments && order.priceAdjustments.length > 0 && (
-            <div className="mt-4 border-t border-slate-100 pt-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <div className="mt-4 border-t border-[#E9DEC9] pt-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#786B5D]">
                 Price Adjustments
               </h3>
               <ul className="mt-2 space-y-1 text-xs">
                 {order.priceAdjustments.map((adj) => (
-                  <li key={adj.id} className="flex justify-between text-slate-700">
+                  <li key={adj.id} className="flex justify-between text-[#4D443B]">
                     <span>{adj.reason}</span>
                     <span className="font-semibold">
                       {adj.amountPaise >= 0 ? '+' : '-'}₹

@@ -24,6 +24,133 @@ export default function ShopQrPage() {
   );
   const [copied, setCopied] = useState(false);
 
+  const loadImage = (src: string) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+
+  const buildBrandedQrDataUrl = async (url: string): Promise<string> => {
+    const qr = QRCode.create(url, { errorCorrectionLevel: 'H' });
+    const count = qr.modules.size;
+    const size = 768;
+    const marginModules = 2;
+    const totalModules = count + marginModules * 2;
+    const cell = size / totalModules;
+    const offset = marginModules * cell;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return QRCode.toDataURL(url, { width: 512, margin: 2, errorCorrectionLevel: 'H' });
+    }
+
+    // Warm ivory/cream background
+    ctx.fillStyle = '#FAF6EE';
+    ctx.fillRect(0, 0, size, size);
+
+    const drawRoundRect = (x: number, y: number, w: number, h: number, r: number) => {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    };
+
+    const isFinder = (r: number, c: number) =>
+      (r < 7 && c < 7) ||
+      (r < 7 && c >= count - 7) ||
+      (r >= count - 7 && c < 7);
+
+    // Reserve clean center zone (~24% width) for SmartPrint logo badge
+    const logoSize = size * 0.24;
+    const logoX = (size - logoSize) / 2;
+    const logoY = (size - logoSize) / 2;
+    const pad = cell * 0.45;
+    const isUnderLogo = (r: number, c: number) => {
+      const x = offset + c * cell;
+      const y = offset + r * cell;
+      return (
+        x + cell > logoX - pad &&
+        x < logoX + logoSize + pad &&
+        y + cell > logoY - pad &&
+        y < logoY + logoSize + pad
+      );
+    };
+
+    // Draw data modules as crisp rounded squares in Charcoal Ink
+    ctx.fillStyle = '#171412';
+    const dotScale = 0.86;
+    const dotOffset = (1 - dotScale) / 2;
+    for (let r = 0; r < count; r += 1) {
+      for (let c = 0; c < count; c += 1) {
+        if (isFinder(r, c) || isUnderLogo(r, c)) continue;
+        if (qr.modules.get(r, c)) {
+          const x = offset + (c + dotOffset) * cell;
+          const y = offset + (r + dotOffset) * cell;
+          const w = cell * dotScale;
+          drawRoundRect(x, y, w, w, w * 0.28);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Draw 3 branded finder eyes: Charcoal outer ring + Orange (#F26A1B) inner eye
+    const finderOrigins = [
+      [0, 0],
+      [0, count - 7],
+      [count - 7, 0],
+    ];
+    for (const [fr, fc] of finderOrigins) {
+      const fx = offset + fc * cell;
+      const fy = offset + fr * cell;
+      const outerSize = 7 * cell;
+      const midSize = 5 * cell;
+      const innerSize = 3 * cell;
+
+      ctx.fillStyle = '#171412';
+      drawRoundRect(fx, fy, outerSize, outerSize, cell * 1.4);
+      ctx.fill();
+
+      ctx.fillStyle = '#FAF6EE';
+      drawRoundRect(fx + cell, fy + cell, midSize, midSize, cell * 0.9);
+      ctx.fill();
+
+      ctx.fillStyle = '#F26A1B';
+      drawRoundRect(fx + 2 * cell, fy + 2 * cell, innerSize, innerSize, cell * 0.65);
+      ctx.fill();
+    }
+
+    // Center SmartPrint logo badge
+    ctx.fillStyle = '#FAF6EE';
+    drawRoundRect(logoX, logoY, logoSize, logoSize, logoSize * 0.24);
+    ctx.fill();
+    ctx.strokeStyle = '#D9C3A5';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    const iconImg = await loadImage('/smartprint-icon.jpg').catch(() => null);
+    if (iconImg) {
+      const inset = logoSize * 0.1;
+      const innerBox = logoSize - inset * 2;
+      ctx.save();
+      drawRoundRect(logoX + inset, logoY + inset, innerBox, innerBox, innerBox * 0.22);
+      ctx.clip();
+      ctx.drawImage(iconImg, logoX + inset, logoY + inset, innerBox, innerBox);
+      ctx.restore();
+    }
+
+    return canvas.toDataURL('image/png');
+  };
+
   useIsomorphicLayoutEffect(() => {
     if (!getAuthToken()) {
       router.push('/login');
@@ -32,12 +159,9 @@ export default function ShopQrPage() {
 
     const buildLocalQr = async (s: Shop) => {
       const storefrontUrl = `${window.location.origin}/shop/${s.slug}`;
-      const qrDataUrl = await QRCode.toDataURL(storefrontUrl, {
-        width: 512,
-        margin: 2,
-      });
+      const qrDataUrl = await buildBrandedQrDataUrl(storefrontUrl);
       const data = { storefrontUrl, qrDataUrl };
-      setCached(`/shops/${s.id}/qrcode`, data);
+      setCached(`/shops/${s.id}/qrcode-branded-v1`, data);
       setQrData(data);
     };
 
@@ -49,7 +173,7 @@ export default function ShopQrPage() {
         : null;
     const cachedQr = cachedChosen
       ? getCached<{ storefrontUrl: string; qrDataUrl: string }>(
-          `/shops/${cachedChosen.id}/qrcode`,
+          `/shops/${cachedChosen.id}/qrcode-branded-v1`,
         )
       : null;
 
@@ -81,15 +205,6 @@ export default function ShopQrPage() {
       });
   }, [router]);
 
-  const loadImage = (src: string) =>
-    new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => resolve(img);
-      img.onerror = reject;
-      img.src = src;
-    });
-
   const downloadPngPoster = async () => {
     if (!shop || !qrData) return;
     const canvas = document.createElement('canvas');
@@ -98,8 +213,12 @@ export default function ShopQrPage() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#F3ECE0';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Top orange accent bar
+    ctx.fillStyle = '#F26A1B';
+    ctx.fillRect(0, 0, canvas.width, 16);
 
     const [qrImg, logoImg] = await Promise.all([
       loadImage(qrData.qrDataUrl),
@@ -110,28 +229,33 @@ export default function ShopQrPage() {
     if (logoImg) {
       const logoH = 100;
       const logoW = (logoImg.width / logoImg.height) * logoH;
-      ctx.drawImage(logoImg, 48, 36, logoW, logoH);
-      topY = 175;
+      ctx.drawImage(logoImg, 48, 44, logoW, logoH);
+      topY = 180;
     }
 
-    ctx.fillStyle = '#0f172a';
+    ctx.fillStyle = '#171412';
     ctx.font = 'bold 48px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(shop.name, canvas.width / 2, topY);
 
-    ctx.fillStyle = '#475569';
+    ctx.fillStyle = '#4D443B';
     ctx.font = '26px sans-serif';
     ctx.fillText('Scan to print. No app. Pay at counter.', canvas.width / 2, topY + 46);
 
     const qrSize = 640;
     const qrY = topY + 85;
+    ctx.fillStyle = '#FAF6EE';
+    ctx.fillRect((canvas.width - qrSize) / 2 - 20, qrY - 20, qrSize + 40, qrSize + 40);
+    ctx.strokeStyle = '#D9C3A5';
+    ctx.lineWidth = 3;
+    ctx.strokeRect((canvas.width - qrSize) / 2 - 20, qrY - 20, qrSize + 40, qrSize + 40);
     ctx.drawImage(qrImg, (canvas.width - qrSize) / 2, qrY, qrSize, qrSize);
 
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = '#786B5D';
     ctx.font = '20px monospace';
-    ctx.fillText(qrData.storefrontUrl, canvas.width / 2, qrY + qrSize + 45);
+    ctx.fillText(qrData.storefrontUrl, canvas.width / 2, qrY + qrSize + 52);
 
-    ctx.strokeStyle = '#e2e8f0';
+    ctx.strokeStyle = '#D9C3A5';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(120, 1200);
@@ -143,7 +267,7 @@ export default function ShopQrPage() {
       const footerLogoW = (logoImg.width / logoImg.height) * footerLogoH;
       ctx.drawImage(logoImg, 130, 1222, footerLogoW, footerLogoH);
     }
-    ctx.fillStyle = '#475569';
+    ctx.fillStyle = '#4D443B';
     ctx.font = '22px sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText('Powered by SmartPrint • Instant QR Printing', 870, 1256);
@@ -234,36 +358,36 @@ export default function ShopQrPage() {
 
   if (!shop || !qrData) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-500">
+      <div className="flex min-h-screen items-center justify-center text-[#786B5D]">
         Loading QR code...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-8">
+    <div className="min-h-screen bg-[#F3ECE0] px-4 py-8">
       <div className="mx-auto max-w-2xl space-y-6">
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4D443B] hover:text-[#171412]"
         >
           <ArrowLeft className="h-4 w-4" /> Back to Dashboard
         </Link>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm text-center">
-          <h1 className="text-xl font-bold text-slate-900">{shop.name} — Shop QR</h1>
-          <p className="mt-1 text-xs text-slate-500">
+        <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-6 shadow-sm text-center">
+          <h1 className="text-xl font-bold text-[#171412]">{shop.name} — Shop QR</h1>
+          <p className="mt-1 text-xs text-[#786B5D]">
             Scan to print. No app. Pay at counter.
           </p>
 
           <img
             src={qrData.qrDataUrl}
             alt="Shop QR Code"
-            className="mx-auto my-6 h-64 w-64 rounded-xl border border-slate-200 p-2"
+            className="mx-auto my-6 h-64 w-64 rounded-xl border border-[#D9C3A5] p-2"
           />
 
-          <div className="mx-auto flex max-w-md items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-            <span className="flex-1 truncate text-left font-mono text-slate-700">
+          <div className="mx-auto flex max-w-md items-center gap-2 rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] px-3 py-2 text-xs">
+            <span className="flex-1 truncate text-left font-mono text-[#4D443B]">
               {qrData.storefrontUrl}
             </span>
             <button
@@ -273,7 +397,7 @@ export default function ShopQrPage() {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 2000);
               }}
-              className="inline-flex items-center gap-1 rounded bg-white px-2.5 py-1 font-semibold text-slate-700 shadow-sm hover:bg-slate-100"
+              className="inline-flex items-center gap-1 rounded bg-[#FAF6EE] px-2.5 py-1 font-semibold text-[#4D443B] shadow-sm hover:bg-[#E9DEC9]"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? 'Copied' : 'Copy'}
@@ -284,21 +408,21 @@ export default function ShopQrPage() {
             <button
               type="button"
               onClick={downloadPngPoster}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#F26A1B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D8580E]"
             >
               <Download className="h-4 w-4" /> High-res PNG
             </button>
             <button
               type="button"
               onClick={() => downloadPdfPoster('a4')}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-4 py-2 text-sm font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
             >
               <FileText className="h-4 w-4" /> A4 Poster PDF
             </button>
             <button
               type="button"
               onClick={() => downloadPdfPoster('a5')}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-4 py-2 text-sm font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
             >
               <FileText className="h-4 w-4" /> A5 Table-Tent PDF
             </button>
@@ -314,13 +438,15 @@ export default function ShopQrPage() {
             </a>
           </div>
 
-          <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500">
+          <div className="mt-6 flex items-center justify-between border-t border-[#E9DEC9] pt-4 text-xs text-[#786B5D]">
             <img
               src="/smartprint-logo.jpg"
               alt="SmartPrint"
               className="h-8 w-auto object-contain"
             />
-            <span>Powered by SmartPrint • Instant QR Printing</span>
+            <span>
+              Powered by <strong className="font-bold text-[#171412]">Smart<span className="text-[#F26A1B]">Print</span></strong> • Instant QR Printing
+            </span>
           </div>
         </div>
       </div>

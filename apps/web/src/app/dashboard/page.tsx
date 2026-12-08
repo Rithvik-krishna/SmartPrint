@@ -903,7 +903,7 @@ export default function DashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-500">
+      <div className="flex min-h-screen items-center justify-center text-[#786B5D]">
         Loading dashboard...
       </div>
     );
@@ -951,15 +951,15 @@ export default function DashboardPage() {
   const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#F3ECE0]">
       {/* Top Bar (B8, B10, B11) */}
-      <header className="border-b border-slate-200 bg-white">
+      <header className="border-b border-[#D9C3A5] bg-[#FAF6EE]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
             <img
               src="/smartprint-icon.jpg"
               alt="SmartPrint"
-              className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 bg-white object-contain p-0.5"
+              className="h-9 w-9 shrink-0 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] object-contain p-0.5"
             />
             <div>
               {shops.length > 1 && activeShop ? (
@@ -967,7 +967,7 @@ export default function DashboardPage() {
                   aria-label="Switch shop"
                   value={activeShop.id}
                   onChange={(e) => handleSwitchShop(e.target.value)}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm font-bold text-slate-900"
+                  className="rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1 text-sm font-bold text-[#171412]"
                 >
                   {shops.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -976,7 +976,7 @@ export default function DashboardPage() {
                   ))}
                 </select>
               ) : (
-                <h1 className="text-base font-bold text-slate-900">
+                <h1 className="text-base font-bold text-[#171412]">
                   {activeShop ? activeShop.name : 'SmartPrint Dashboard'}
                 </h1>
               )}
@@ -985,7 +985,7 @@ export default function DashboardPage() {
                   <Link
                     href={`/shop/${activeShop.slug}`}
                     target="_blank"
-                    className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                    className="inline-flex items-center gap-1 text-[#F26A1B] hover:underline"
                   >
                     /shop/{activeShop.slug} <ExternalLink className="h-3 w-3" />
                   </Link>
@@ -1013,7 +1013,7 @@ export default function DashboardPage() {
                   type="button"
                   disabled={!isSubscriptionActive}
                   onClick={handleToggleShopOpen}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+                  className={`rounded-xl px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${
                     activeShop.isOpen !== false
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : 'bg-red-50 text-red-700 border border-red-200'
@@ -1025,10 +1025,10 @@ export default function DashboardPage() {
                   type="button"
                   disabled={!isSubscriptionActive}
                   onClick={handleToggleShopPause}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold border disabled:opacity-50 ${
+                  className={`rounded-xl px-2.5 py-1.5 text-xs font-semibold border disabled:opacity-50 ${
                     activeShop.isPaused
                       ? 'bg-amber-100 text-amber-900 border-amber-300'
-                      : 'bg-white text-slate-600 border-slate-300'
+                      : 'bg-[#FAF6EE] text-[#4D443B] border-[#D9C3A5]'
                   }`}
                 >
                   {activeShop.isPaused ? 'Paused (Resume)' : 'Pause Orders'}
@@ -1037,7 +1037,7 @@ export default function DashboardPage() {
                   type="button"
                   disabled={!isSubscriptionActive}
                   onClick={() => setShowWalkIn(true)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#F26A1B] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#D8580E] disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" /> New walk-in order
                 </button>
@@ -1045,19 +1045,19 @@ export default function DashboardPage() {
                   href="/dashboard/summary"
                   onMouseEnter={() => prefetchApi(`/orders/shop/${activeShop.id}/summary`)}
                   onFocus={() => prefetchApi(`/orders/shop/${activeShop.id}/summary`)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                 >
                   <BarChart3 className="h-3.5 w-3.5" /> Summary
                 </Link>
                 <Link
                   href="/dashboard/pricing"
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                 >
                   Pricing
                 </Link>
                 <Link
                   href="/dashboard/qr"
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                 >
                   <QrCode className="h-3.5 w-3.5" /> QR
                 </Link>
@@ -1071,7 +1071,7 @@ export default function DashboardPage() {
                     prefetchApi(`/shops/${activeShop.id}/staff`);
                     prefetchApi('/referrals/me');
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                 >
                   <Settings className="h-3.5 w-3.5" /> Settings
                 </Link>
@@ -1090,7 +1090,7 @@ export default function DashboardPage() {
                   // ignore
                 }
               }}
-              className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+              className="rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] p-1.5 text-[#4D443B] hover:bg-[#E9DEC9]"
             >
               {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
@@ -1101,7 +1101,7 @@ export default function DashboardPage() {
               onClick={() => {
                 if (typeof Notification !== 'undefined') Notification.requestPermission();
               }}
-              className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-600 hover:bg-slate-50"
+              className="rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] p-1.5 text-[#4D443B] hover:bg-[#E9DEC9]"
             >
               <Bell className="h-4 w-4" />
             </button>
@@ -1112,7 +1112,7 @@ export default function DashboardPage() {
                 setAuthToken(null);
                 router.push('/login');
               }}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+              className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
             >
               <LogOut className="h-3.5 w-3.5" /> Logout
             </button>
@@ -1152,12 +1152,12 @@ export default function DashboardPage() {
                   type="button"
                   disabled={billingLoading}
                   onClick={handleActivateSubscription}
-                  className="min-h-[44px] rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                  className="min-h-[44px] rounded-xl bg-[#F26A1B] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#D8580E] disabled:opacity-50"
                 >
                   {billingLoading ? 'Opening Razorpay...' : 'Pay ₹99/month & Activate'}
                 </button>
               ) : (
-                <span className="rounded-lg bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900">
+                <span className="rounded-xl bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900">
                   Ask the shop owner to activate billing
                 </span>
               )}
@@ -1167,9 +1167,9 @@ export default function DashboardPage() {
 
         {/* D1: First-login Onboarding Checklist */}
         {activeShop && !onboardingDismissed && onboardingDoneCount < onboardingSteps.length && (
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">
+          <div className="rounded-2xl border border-[#F26A1B]/35 bg-[#FCE8DA]/70/60 p-4">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-bold text-indigo-950">
+              <p className="text-sm font-bold text-[#171412]">
                 Shop Setup Checklist ({onboardingDoneCount}/{onboardingSteps.length})
               </p>
               <button
@@ -1178,7 +1178,7 @@ export default function DashboardPage() {
                   setOnboardingDismissed(true);
                   localStorage.setItem('smartprint_onboarding_dismissed', '1');
                 }}
-                className="text-xs font-medium text-indigo-700 hover:underline"
+                className="text-xs font-medium text-[#D8580E] hover:underline"
               >
                 Dismiss
               </button>
@@ -1188,10 +1188,10 @@ export default function DashboardPage() {
                 <Link
                   key={st.label}
                   href={st.href}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium ${
                     st.done
                       ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                      : 'border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-50'
+                      : 'border-[#F26A1B]/35 bg-[#FAF6EE] text-[#B84707] hover:bg-[#FCE8DA]/70'
                   }`}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" /> {st.label}
@@ -1214,7 +1214,7 @@ export default function DashboardPage() {
             className="flex flex-wrap items-center gap-2"
           >
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#786B5D]" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -1224,19 +1224,19 @@ export default function DashboardPage() {
                   if (!e.target.value.trim()) setSearchResults(null);
                 }}
                 placeholder='Quick find by ticket #, name, or phone (press "/")'
-                className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] py-2 pl-9 pr-3 text-sm focus:border-[#F26A1B] focus:outline-none"
               />
             </div>
             <button
               type="submit"
-              className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              className="rounded-xl bg-[#171412] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2823]"
             >
               Find
             </button>
             <button
               type="button"
               onClick={() => setShowQrScanner(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-3.5 py-2 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
             >
               <ScanLine className="h-4 w-4" /> Scan QR / Ticket
             </button>
@@ -1247,7 +1247,7 @@ export default function DashboardPage() {
                   setSearchQuery('');
                   setSearchResults(null);
                 }}
-                className="text-xs font-medium text-indigo-600 hover:underline"
+                className="text-xs font-medium text-[#F26A1B] hover:underline"
               >
                 Clear ({searchResults.length} found)
               </button>
@@ -1257,14 +1257,14 @@ export default function DashboardPage() {
 
         {/* Search Results Dropdown */}
         {searchResults && (
-          <div className="rounded-xl border border-indigo-200 bg-white p-4 shadow-sm">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <div className="rounded-xl border border-[#F26A1B]/35 bg-[#FAF6EE] p-4 shadow-sm">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#786B5D]">
               Quick Find Results ({searchResults.length})
             </h3>
             {searchResults.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-500">No matching orders found.</p>
+              <p className="mt-2 text-sm text-[#786B5D]">No matching orders found.</p>
             ) : (
-              <div className="mt-2 divide-y divide-slate-100">
+              <div className="mt-2 divide-y divide-[#E9DEC9]">
                 {searchResults.map((m) => (
                   <div
                     key={m.id}
@@ -1272,12 +1272,12 @@ export default function DashboardPage() {
                   >
                     <div>
                       <strong>#{m.ticketNumber}</strong> • {m.customerReference} •{' '}
-                      <span className="text-xs text-slate-500">{m.orderStatus}</span>
+                      <span className="text-xs text-[#786B5D]">{m.orderStatus}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => openCollectModal(m)}
-                      className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700"
+                      className="rounded-xl bg-[#F26A1B] px-3 py-1 text-xs font-semibold text-white hover:bg-[#D8580E]"
                     >
                       Open Collect &amp; Pay
                     </button>
@@ -1311,22 +1311,22 @@ export default function DashboardPage() {
                   key={s.label}
                   type="button"
                   onClick={() => switchView(s.targetView)}
-                  className={`rounded-xl border p-3.5 text-left shadow-sm transition hover:border-indigo-300 ${
+                  className={`rounded-xl border p-3.5 text-left shadow-sm transition hover:border-[#F26A1B]/50 ${
                     queueView === s.targetView
-                      ? 'border-indigo-300 bg-indigo-50/40'
-                      : 'border-slate-200 bg-white'
+                      ? 'border-[#F26A1B]/50 bg-[#FCE8DA]/70/40'
+                      : 'border-[#D9C3A5] bg-[#FAF6EE]'
                   }`}
                 >
-                  <p className="text-xs text-slate-500">{s.label}</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">{s.value}</p>
+                  <p className="text-xs text-[#786B5D]">{s.label}</p>
+                  <p className="mt-1 text-xl font-bold text-[#171412]">{s.value}</p>
                 </button>
               ) : (
                 <div
                   key={s.label}
-                  className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm"
+                  className="rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] p-3.5 shadow-sm"
                 >
-                  <p className="text-xs text-slate-500">{s.label}</p>
-                  <p className="mt-1 text-xl font-bold text-slate-900">{s.value}</p>
+                  <p className="text-xs text-[#786B5D]">{s.label}</p>
+                  <p className="mt-1 text-xl font-bold text-[#171412]">{s.value}</p>
                 </div>
               ),
             )}
@@ -1334,13 +1334,13 @@ export default function DashboardPage() {
         )}
 
         {/* FIFO Print Queue */}
-        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+        <section className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] shadow-sm">
+          <div className="border-b border-[#D9C3A5] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-semibold text-[#171412]">
                 Print Queue (FIFO)
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#786B5D]">
                 Active work in FIFO order. Completed, collected &amp; cancelled orders live in history tabs.
               </p>
             </div>
@@ -1360,10 +1360,10 @@ export default function DashboardPage() {
                   role="tab"
                   aria-selected={queueView === key}
                   onClick={() => switchView(key)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-xl px-3 py-1.5 text-xs font-medium transition ${
                     queueView === key
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-[#F26A1B] text-white'
+                      : 'bg-[#E9DEC9] text-[#4D443B] hover:bg-[#D9C3A5]'
                   }`}
                 >
                   {label} ({counts[key] ?? 0})
@@ -1374,11 +1374,11 @@ export default function DashboardPage() {
 
           {orders.length === 0 ? (
             <div className="p-12 text-center">
-              <p className="text-sm font-semibold text-slate-800">{emptyState.title}</p>
-              <p className="mt-1 text-xs text-slate-500">{emptyState.subtitle}</p>
+              <p className="text-sm font-semibold text-[#171412]">{emptyState.title}</p>
+              <p className="mt-1 text-xs text-[#786B5D]">{emptyState.subtitle}</p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200">
+            <div className="divide-y divide-[#D9C3A5]">
               {orders.map((order, idx) => {
                 const paidPaise = order.payments.reduce((s, p) => s + p.amountPaise, 0);
                 const balancePaise = Math.max(0, order.totalAmountPaise - paidPaise);
@@ -1400,7 +1400,7 @@ export default function DashboardPage() {
                     ? 'bg-red-100 text-red-800'
                     : waitMinutes >= WAIT_TIME_THRESHOLDS.AMBER_MINUTES
                       ? 'bg-amber-100 text-amber-800'
-                      : 'bg-slate-100 text-slate-600';
+                      : 'bg-[#E9DEC9] text-[#4D443B]';
 
                 let primaryAction: {
                   label: string;
@@ -1420,7 +1420,7 @@ export default function DashboardPage() {
                       setPrintAssistantOrder({ ...order, orderStatus: 'PRINTING' });
                       await updateOrderStatus(order, 'PRINTING');
                     },
-                    className: 'bg-indigo-600 text-white hover:bg-indigo-700',
+                    className: 'bg-[#F26A1B] text-white hover:bg-[#D8580E]',
                   };
                 } else if (
                   order.orderStatus === 'ON_HOLD' &&
@@ -1429,7 +1429,7 @@ export default function DashboardPage() {
                   primaryAction = {
                     label: 'Resume',
                     onClick: () => updateOrderStatus(order, 'WAITING_IN_QUEUE'),
-                    className: 'bg-indigo-600 text-white hover:bg-indigo-700',
+                    className: 'bg-[#F26A1B] text-white hover:bg-[#D8580E]',
                   };
                 } else if (
                   order.orderStatus === 'PRINTING' &&
@@ -1459,7 +1459,7 @@ export default function DashboardPage() {
                       isHighlighted
                         ? 'bg-emerald-50/70 border-l-4 border-l-emerald-500 p-5'
                         : isNext
-                          ? 'bg-indigo-50/50 border-l-4 border-l-indigo-600 p-6'
+                          ? 'bg-[#FCE8DA]/70/50 border-l-4 border-l-indigo-600 p-6'
                           : 'p-5'
                     }`}
                   >
@@ -1467,16 +1467,16 @@ export default function DashboardPage() {
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2.5">
                           <span
-                            className={`font-extrabold text-slate-900 ${
+                            className={`font-extrabold text-[#171412] ${
                               isNext ? 'text-3xl' : 'text-2xl'
                             }`}
                           >
                             #{order.ticketNumber}
                           </span>
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-mono text-slate-600">
+                          <span className="rounded bg-[#E9DEC9] px-2 py-0.5 text-xs font-mono text-[#4D443B]">
                             {order.orderCode}
                           </span>
-                          <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+                          <span className="rounded-full bg-[#FCE8DA] px-2.5 py-0.5 text-xs font-semibold text-[#B84707]">
                             {order.orderStatus.replace(/_/g, ' ')}
                           </span>
                           <span
@@ -1496,18 +1496,18 @@ export default function DashboardPage() {
                             </span>
                           )}
                           {isNext && (
-                            <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+                            <span className="rounded-full bg-[#F26A1B] px-2.5 py-0.5 text-[11px] font-bold text-white">
                               NEXT UP
                             </span>
                           )}
                         </div>
 
-                        <p className="text-sm text-slate-700">
-                          <strong className="font-semibold text-slate-900">
+                        <p className="text-sm text-[#4D443B]">
+                          <strong className="font-semibold text-[#171412]">
                             {order.customerReference}
                           </strong>
                           {order.customerPhone && (
-                            <span className="text-slate-500"> ({order.customerPhone})</span>
+                            <span className="text-[#786B5D]"> ({order.customerPhone})</span>
                           )}{' '}
                           • ₹{paiseToRupees(order.totalAmountPaise).toFixed(2)} total
                           {balancePaise > 0 && (
@@ -1519,7 +1519,7 @@ export default function DashboardPage() {
                         </p>
 
                         {order.notes && (
-                          <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
+                          <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
                             <StickyNote className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                             <span>Customer note: {order.notes}</span>
                           </div>
@@ -1532,7 +1532,7 @@ export default function DashboardPage() {
                             <button
                               type="button"
                               onClick={primaryAction.onClick}
-                              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold shadow-sm ${primaryAction.className}`}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold shadow-sm ${primaryAction.className}`}
                             >
                               {order.orderStatus === 'READY_FOR_COLLECTION' ? (
                                 <CheckCircle2 className="h-4 w-4" />
@@ -1548,7 +1548,7 @@ export default function DashboardPage() {
                               <button
                                 type="button"
                                 onClick={() => openCollectModal(order)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                                className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-2.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
                               >
                                 <IndianRupee className="h-3.5 w-3.5" /> Pay
                               </button>
@@ -1562,13 +1562,13 @@ export default function DashboardPage() {
                                 cur === order.id ? null : order.id,
                               )
                             }
-                            className="rounded-lg border border-slate-300 bg-white p-2 text-slate-600 hover:bg-slate-50"
+                            className="rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] p-2 text-[#4D443B] hover:bg-[#E9DEC9]"
                           >
                             <MoreVertical className="h-4 w-4" />
                           </button>
 
                           {openMenuOrderId === order.id && (
-                            <div className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-xs">
+                            <div className="absolute right-0 top-10 z-30 w-48 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] py-1.5 shadow-lg text-xs">
                               {allowedNext.includes('ON_HOLD') && (
                                 <button
                                   type="button"
@@ -1577,7 +1577,7 @@ export default function DashboardPage() {
                                     setHoldOrder(order);
                                     setHoldReason(order.holdReason || '');
                                   }}
-                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                                 >
                                   Hold order...
                                 </button>
@@ -1589,7 +1589,7 @@ export default function DashboardPage() {
                                     onClick={() =>
                                       updateOrderStatus(order, 'WAITING_IN_QUEUE')
                                     }
-                                    className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                    className="block w-full px-3.5 py-2 text-left font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                                   >
                                     Resume to queue
                                   </button>
@@ -1598,7 +1598,7 @@ export default function DashboardPage() {
                                 <button
                                   type="button"
                                   onClick={() => handleSkipOrder(order.id)}
-                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                                 >
                                   Skip behind next
                                 </button>
@@ -1607,7 +1607,7 @@ export default function DashboardPage() {
                                 <button
                                   type="button"
                                   onClick={() => handleReorderOrder(order.id, 'UP')}
-                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                                 >
                                   Move up in queue
                                 </button>
@@ -1616,7 +1616,7 @@ export default function DashboardPage() {
                                 <button
                                   type="button"
                                   onClick={() => handleReorderOrder(order.id, 'DOWN')}
-                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                                 >
                                   Move down in queue
                                 </button>
@@ -1624,7 +1624,7 @@ export default function DashboardPage() {
                               <button
                                 type="button"
                                 onClick={() => handleReprintOrder(order)}
-                                className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                className="block w-full px-3.5 py-2 text-left font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                               >
                                 Reprint
                               </button>
@@ -1638,7 +1638,7 @@ export default function DashboardPage() {
                                     setAdjustReason('');
                                     setAdjustError(null);
                                   }}
-                                  className="block w-full px-3.5 py-2 text-left font-medium text-slate-700 hover:bg-slate-50"
+                                  className="block w-full px-3.5 py-2 text-left font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                                 >
                                   Adjust price...
                                 </button>
@@ -1672,12 +1672,12 @@ export default function DashboardPage() {
                       {order.documents.map((doc) => (
                         <div
                           key={doc.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-3 py-2.5 text-xs"
                         >
                           <div className="space-y-1">
-                            <p className="font-semibold text-slate-900">
+                            <p className="font-semibold text-[#171412]">
                               {doc.originalFilename}{' '}
-                              <span className="font-normal text-slate-500">
+                              <span className="font-normal text-[#786B5D]">
                                 ({doc.pageCount}p)
                               </span>
                             </p>
@@ -1686,7 +1686,7 @@ export default function DashboardPage() {
                                 className={`rounded px-1.5 py-0.5 font-semibold ${
                                   doc.colourMode === 'COLOUR'
                                     ? 'bg-fuchsia-100 text-fuchsia-800'
-                                    : 'bg-slate-100 text-slate-700'
+                                    : 'bg-[#E9DEC9] text-[#4D443B]'
                                 }`}
                               >
                                 {doc.colourMode}
@@ -1695,7 +1695,7 @@ export default function DashboardPage() {
                                 className={`rounded px-1.5 py-0.5 font-semibold ${
                                   doc.duplexMode === 'DOUBLE_SIDED'
                                     ? 'bg-sky-100 text-sky-800'
-                                    : 'bg-slate-100 text-slate-700'
+                                    : 'bg-[#E9DEC9] text-[#4D443B]'
                                 }`}
                               >
                                 {doc.duplexMode === 'DOUBLE_SIDED'
@@ -1706,12 +1706,12 @@ export default function DashboardPage() {
                                 className={`rounded px-1.5 py-0.5 font-semibold ${
                                   doc.paperSize === 'A3'
                                     ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-slate-100 text-slate-700'
+                                    : 'bg-[#E9DEC9] text-[#4D443B]'
                                 }`}
                               >
                                 {doc.paperSize}
                               </span>
-                              <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">
+                              <span className="rounded bg-[#FCE8DA]/70 px-1.5 py-0.5 font-semibold text-[#D8580E]">
                                 {doc.copies}x
                               </span>
                               {doc.pageRange && (
@@ -1725,7 +1725,7 @@ export default function DashboardPage() {
                             <button
                               type="button"
                               onClick={() => previewDocument(doc.id)}
-                              className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 font-medium text-slate-700 hover:bg-slate-50"
+                              className="inline-flex items-center gap-1 rounded border border-[#D9C3A5] px-2 py-1 font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
                             >
                               <Eye className="h-3.5 w-3.5" /> Preview
                             </button>
@@ -1734,7 +1734,7 @@ export default function DashboardPage() {
                                 type="button"
                                 disabled={loadingPrintDocId === doc.id}
                                 onClick={() => setPrintAssistantOrder(order)}
-                                className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded bg-[#F26A1B] px-2.5 py-1 font-semibold text-white hover:bg-[#D8580E] disabled:opacity-50"
                               >
                                 <Printer className="h-3.5 w-3.5" /> Print
                               </button>
@@ -1746,12 +1746,12 @@ export default function DashboardPage() {
                       {order.manualItems?.map((m) => (
                         <div
                           key={m.id}
-                          className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                          className="flex items-center justify-between rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] px-3 py-2 text-xs"
                         >
-                          <span className="font-semibold text-slate-800">
+                          <span className="font-semibold text-[#171412]">
                             {m.label} × {m.quantity}
                           </span>
-                          <span className="font-semibold text-slate-900">
+                          <span className="font-semibold text-[#171412]">
                             ₹{paiseToRupees(m.totalPricePaise).toFixed(2)}
                           </span>
                         </div>
@@ -1765,7 +1765,7 @@ export default function DashboardPage() {
 
           {(queueView === 'completed' || queueView === 'all') &&
             pagination.totalPages > 1 && (
-              <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-600">
+              <div className="flex items-center justify-between border-t border-[#D9C3A5] px-5 py-3 text-xs text-[#4D443B]">
                 <span>
                   Page {pagination.page} of {pagination.totalPages} ({pagination.total} orders)
                 </span>
@@ -1778,7 +1778,7 @@ export default function DashboardPage() {
                       setPage(prev);
                       if (activeShop) loadQueue(activeShop.id, queueView, prev);
                     }}
-                    className="rounded border border-slate-300 px-2.5 py-1 disabled:opacity-40"
+                    className="rounded border border-[#D9C3A5] px-2.5 py-1 disabled:opacity-40"
                   >
                     Previous
                   </button>
@@ -1790,7 +1790,7 @@ export default function DashboardPage() {
                       setPage(next);
                       if (activeShop) loadQueue(activeShop.id, queueView, next);
                     }}
-                    className="rounded border border-slate-300 px-2.5 py-1 disabled:opacity-40"
+                    className="rounded border border-[#D9C3A5] px-2.5 py-1 disabled:opacity-40"
                   >
                     Next
                   </button>
@@ -1802,20 +1802,20 @@ export default function DashboardPage() {
 
       {/* B4: Print Assistant Side Panel (manual printing only) */}
       {printAssistantOrder && (
-        <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl">
-          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+        <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[#D9C3A5] bg-[#FAF6EE] shadow-2xl">
+          <div className="flex items-center justify-between border-b border-[#D9C3A5] px-5 py-4">
             <div>
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 className="text-base font-bold text-[#171412]">
                 Print Assistant — Ticket #{printAssistantOrder.ticketNumber}
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#786B5D]">
                 {printAssistantOrder.customerReference} • Verify settings before printing
               </p>
             </div>
             <button
               type="button"
               onClick={() => setPrintAssistantOrder(null)}
-              className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+              className="rounded-xl p-1.5 text-[#786B5D] hover:bg-[#E9DEC9]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -1825,10 +1825,10 @@ export default function DashboardPage() {
             {printAssistantOrder.documents.map((doc) => (
               <div
                 key={doc.id}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3"
+                className="rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] p-4 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-slate-900 break-all">
+                  <p className="text-sm font-bold text-[#171412] break-all">
                     {doc.originalFilename}
                   </p>
                   {printAssistantOrder.printJobs?.some(
@@ -1840,23 +1840,23 @@ export default function DashboardPage() {
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="rounded bg-white p-2 border border-slate-200">
-                    <span className="text-slate-500 block">Copies</span>
-                    <strong className="text-base text-slate-900">{doc.copies}</strong>
+                  <div className="rounded bg-[#FAF6EE] p-2 border border-[#D9C3A5]">
+                    <span className="text-[#786B5D] block">Copies</span>
+                    <strong className="text-base text-[#171412]">{doc.copies}</strong>
                   </div>
-                  <div className="rounded bg-white p-2 border border-slate-200">
-                    <span className="text-slate-500 block">Colour</span>
-                    <strong className="text-base text-slate-900">{doc.colourMode}</strong>
+                  <div className="rounded bg-[#FAF6EE] p-2 border border-[#D9C3A5]">
+                    <span className="text-[#786B5D] block">Colour</span>
+                    <strong className="text-base text-[#171412]">{doc.colourMode}</strong>
                   </div>
-                  <div className="rounded bg-white p-2 border border-slate-200">
-                    <span className="text-slate-500 block">Sides</span>
-                    <strong className="text-slate-900">
+                  <div className="rounded bg-[#FAF6EE] p-2 border border-[#D9C3A5]">
+                    <span className="text-[#786B5D] block">Sides</span>
+                    <strong className="text-[#171412]">
                       {doc.duplexMode === 'DOUBLE_SIDED' ? 'Double-sided' : 'Single-sided'}
                     </strong>
                   </div>
-                  <div className="rounded bg-white p-2 border border-slate-200">
-                    <span className="text-slate-500 block">Paper &amp; Pages</span>
-                    <strong className="text-slate-900">
+                  <div className="rounded bg-[#FAF6EE] p-2 border border-[#D9C3A5]">
+                    <span className="text-[#786B5D] block">Paper &amp; Pages</span>
+                    <strong className="text-[#171412]">
                       {doc.paperSize} • {doc.pageRange || `All (${doc.pageCount}p)`}
                     </strong>
                   </div>
@@ -1867,21 +1867,21 @@ export default function DashboardPage() {
                     type="button"
                     disabled={loadingPrintDocId === doc.id}
                     onClick={() => handleOpenFileToPrint(doc)}
-                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#F26A1B] px-3 py-2 text-xs font-semibold text-white hover:bg-[#D8580E]"
                   >
                     <Printer className="h-4 w-4" /> Open file to print
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRecordPrintJob(printAssistantOrder, doc.id, 'COMPLETED')}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                    className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" /> Printed OK
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRecordPrintJob(printAssistantOrder, doc.id, 'FAILED')}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
+                    className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-[#FAF6EE] px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
                   >
                     <AlertTriangle className="h-3.5 w-3.5" /> Problem
                   </button>
@@ -1890,7 +1890,7 @@ export default function DashboardPage() {
             ))}
           </div>
 
-          <div className="border-t border-slate-200 p-4 flex justify-between gap-2">
+          <div className="border-t border-[#D9C3A5] p-4 flex justify-between gap-2">
             {printAssistantOrder.orderStatus === 'PRINTING' && (
               <button
                 type="button"
@@ -1906,7 +1906,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={() => setPrintAssistantOrder(null)}
-              className="rounded-xl border border-slate-300 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="rounded-xl border border-[#D9C3A5] px-4 py-2.5 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
             >
               Close
             </button>
@@ -1917,20 +1917,20 @@ export default function DashboardPage() {
       {/* B5 + B6: Collect & Pay Modal (with UPI QR + Cash Change + Append-Only Void/Refund) */}
       {collectOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl space-y-4">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-[#FAF6EE] p-6 shadow-xl space-y-4">
             <div className="flex items-start justify-between">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2 className="text-lg font-bold text-[#171412]">
                   Collect &amp; Pay — Ticket #{collectOrder.ticketNumber}
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#786B5D]">
                   {collectOrder.customerReference} • {collectOrder.orderCode}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setCollectOrder(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                className="rounded-xl p-1 text-[#786B5D] hover:bg-[#E9DEC9]"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1946,21 +1946,21 @@ export default function DashboardPage() {
 
               return (
                 <>
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-center text-xs">
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-[#F3ECE0] p-3 text-center text-xs">
                     <div>
-                      <span className="text-slate-500 block">Total</span>
-                      <strong className="text-sm text-slate-900">
+                      <span className="text-[#786B5D] block">Total</span>
+                      <strong className="text-sm text-[#171412]">
                         ₹{paiseToRupees(collectOrder.totalAmountPaise).toFixed(2)}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Paid</span>
+                      <span className="text-[#786B5D] block">Paid</span>
                       <strong className="text-sm text-emerald-700">
                         ₹{paiseToRupees(paidPaise).toFixed(2)}
                       </strong>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Balance</span>
+                      <span className="text-[#786B5D] block">Balance</span>
                       <strong className="text-sm text-amber-700">
                         ₹{balRupees.toFixed(2)}
                       </strong>
@@ -1968,12 +1968,12 @@ export default function DashboardPage() {
                   </div>
 
                   {balPaise > 0 && (
-                    <form onSubmit={submitPayment} className="space-y-3 border-t border-slate-100 pt-3">
+                    <form onSubmit={submitPayment} className="space-y-3 border-t border-[#E9DEC9] pt-3">
                       <div className="flex flex-wrap gap-1.5">
                         <button
                           type="button"
                           onClick={() => setPayAmount(balRupees.toFixed(2))}
-                          className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
+                          className="rounded-full border border-[#D9C3A5] bg-[#F3ECE0] px-2.5 py-1 text-xs font-medium hover:bg-[#E9DEC9]"
                         >
                           Exact ₹{balRupees.toFixed(2)}
                         </button>
@@ -1982,7 +1982,7 @@ export default function DashboardPage() {
                           onClick={() =>
                             setPayAmount((Math.ceil(balRupees / 10) * 10).toFixed(2))
                           }
-                          className="rounded-full border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
+                          className="rounded-full border border-[#D9C3A5] bg-[#F3ECE0] px-2.5 py-1 text-xs font-medium hover:bg-[#E9DEC9]"
                         >
                           Round ₹{Math.ceil(balRupees / 10) * 10}
                         </button>
@@ -1990,7 +1990,7 @@ export default function DashboardPage() {
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-xs font-medium text-slate-600">
+                          <label className="block text-xs font-medium text-[#4D443B]">
                             Amount (₹)
                           </label>
                           <input
@@ -2000,11 +2000,11 @@ export default function DashboardPage() {
                             required
                             value={payAmount}
                             onChange={(e) => setPayAmount(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-medium text-slate-600">
+                          <label className="block text-xs font-medium text-[#4D443B]">
                             Method
                           </label>
                           <select
@@ -2014,7 +2014,7 @@ export default function DashboardPage() {
                               setUpiQrDataUrl(null);
                               setUpiVerified(false);
                             }}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                            className="mt-1 w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-3 py-2 text-sm"
                           >
                             <option value="CASH">Cash</option>
                             <option value="UPI">UPI</option>
@@ -2024,30 +2024,30 @@ export default function DashboardPage() {
                       </div>
 
                       {payMethod === 'CASH' && (
-                        <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
-                          <label className="flex items-center gap-2 text-slate-600">
+                        <div className="flex items-center justify-between rounded-xl bg-[#F3ECE0] px-3 py-2 text-xs">
+                          <label className="flex items-center gap-2 text-[#4D443B]">
                             Cash tendered ₹
                             <input
                               type="number"
                               value={cashTendered}
                               onChange={(e) => setCashTendered(e.target.value)}
-                              className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                              className="w-20 rounded border border-[#D9C3A5] bg-[#FAF6EE] px-2 py-1 text-xs"
                             />
                           </label>
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-[#171412]">
                             Change: ₹{change.toFixed(2)}
                           </span>
                         </div>
                       )}
 
                       {payMethod === 'UPI' && (
-                        <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2 text-xs">
+                        <div className="rounded-xl border border-[#F26A1B]/35 bg-[#FCE8DA]/70/50 p-3 space-y-2 text-xs">
                           {activeShop?.upiId ? (
                             <>
                               <button
                                 type="button"
                                 onClick={handleShowUpiQr}
-                                className="rounded-lg bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-700"
+                                className="rounded-xl bg-[#F26A1B] px-3 py-1.5 font-semibold text-white hover:bg-[#D8580E]"
                               >
                                 Show UPI QR for ₹{payAmount}
                               </button>
@@ -2055,7 +2055,7 @@ export default function DashboardPage() {
                                 <img
                                   src={upiQrDataUrl}
                                   alt="Counter UPI QR"
-                                  className="mx-auto h-40 w-40 rounded-lg border border-slate-200 bg-white p-1"
+                                  className="mx-auto h-40 w-40 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] p-1"
                                 />
                               )}
                             </>
@@ -2064,7 +2064,7 @@ export default function DashboardPage() {
                               Add your UPI ID in Settings to generate counter UPI QRs.
                             </p>
                           )}
-                          <label className="flex items-center gap-2 font-semibold text-slate-800">
+                          <label className="flex items-center gap-2 font-semibold text-[#171412]">
                             <input
                               type="checkbox"
                               checked={upiVerified}
@@ -2087,7 +2087,7 @@ export default function DashboardPage() {
 
                   {/* Append-only Void / Refund Correction */}
                   {paidPaise > 0 && (
-                    <div className="border-t border-slate-100 pt-3">
+                    <div className="border-t border-[#E9DEC9] pt-3">
                       <button
                         type="button"
                         onClick={() => setShowCorrectionForm((v) => !v)}
@@ -2101,7 +2101,7 @@ export default function DashboardPage() {
                             <select
                               value={corrType}
                               onChange={(e) => setCorrType(e.target.value as 'VOID' | 'REFUND')}
-                              className="rounded border border-red-200 bg-white px-2 py-1.5"
+                              className="rounded border border-red-200 bg-[#FAF6EE] px-2 py-1.5"
                             >
                               <option value="VOID">Void</option>
                               <option value="REFUND">Refund</option>
@@ -2114,7 +2114,7 @@ export default function DashboardPage() {
                               placeholder="Amount ₹"
                               value={corrAmount}
                               onChange={(e) => setCorrAmount(e.target.value)}
-                              className="rounded border border-red-200 bg-white px-2 py-1.5"
+                              className="rounded border border-red-200 bg-[#FAF6EE] px-2 py-1.5"
                             />
                           </div>
                           <input
@@ -2123,11 +2123,11 @@ export default function DashboardPage() {
                             placeholder="Reason for void/refund (required)"
                             value={corrReason}
                             onChange={(e) => setCorrReason(e.target.value)}
-                            className="w-full rounded border border-red-200 bg-white px-2 py-1.5"
+                            className="w-full rounded border border-red-200 bg-[#FAF6EE] px-2 py-1.5"
                           />
                           <button
                             type="submit"
-                            className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white"
+                            className="rounded-xl bg-red-600 px-3 py-1.5 font-semibold text-white"
                           >
                             Record {corrType}
                           </button>
@@ -2137,7 +2137,7 @@ export default function DashboardPage() {
                   )}
 
                   {/* Independent Collection Confirmation */}
-                  <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                  <div className="flex justify-end gap-2 border-t border-[#E9DEC9] pt-3">
                     {collectOrder.orderStatus === 'READY_FOR_COLLECTION' && (
                       <button
                         type="button"
@@ -2153,7 +2153,7 @@ export default function DashboardPage() {
                     <button
                       type="button"
                       onClick={() => setCollectOrder(null)}
-                      className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-medium text-slate-700"
+                      className="rounded-xl border border-[#D9C3A5] px-4 py-2 text-xs font-medium text-[#4D443B]"
                     >
                       Close
                     </button>
@@ -2170,28 +2170,28 @@ export default function DashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <form
             onSubmit={submitWalkInOrder}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4"
+            className="w-full max-w-md rounded-2xl bg-[#FAF6EE] p-6 shadow-xl space-y-4"
           >
-            <h2 className="text-lg font-bold text-slate-900">New Walk-in Order</h2>
+            <h2 className="text-lg font-bold text-[#171412]">New Walk-in Order</h2>
             <div className="grid grid-cols-2 gap-3">
               <input
                 type="text"
                 placeholder="Customer name"
                 value={walkInName}
                 onChange={(e) => setWalkInName(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
               />
               <input
                 type="tel"
                 placeholder="Phone (optional)"
                 value={walkInPhone}
                 onChange={(e) => setWalkInPhone(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-medium text-[#4D443B]">
                 Upload USB / Counter Files (Optional)
               </label>
               <input
@@ -2208,8 +2208,8 @@ export default function DashboardPage() {
               )}
             </div>
 
-            <div className="rounded-xl bg-slate-50 p-3 space-y-2">
-              <p className="text-xs font-semibold text-slate-700">
+            <div className="rounded-xl bg-[#F3ECE0] p-3 space-y-2">
+              <p className="text-xs font-semibold text-[#4D443B]">
                 Manual Line Item (e.g. Lamination / Binding)
               </p>
               <div className="grid grid-cols-3 gap-2">
@@ -2218,7 +2218,7 @@ export default function DashboardPage() {
                   placeholder="Item label"
                   value={walkInLabel}
                   onChange={(e) => setWalkInLabel(e.target.value)}
-                  className="col-span-2 rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  className="col-span-2 rounded border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs"
                 />
                 <input
                   type="number"
@@ -2226,7 +2226,7 @@ export default function DashboardPage() {
                   placeholder="Qty"
                   value={walkInQty}
                   onChange={(e) => setWalkInQty(e.target.value)}
-                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  className="rounded border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -2237,14 +2237,14 @@ export default function DashboardPage() {
                   placeholder="Unit price (₹)"
                   value={walkInPrice}
                   onChange={(e) => setWalkInPrice(e.target.value)}
-                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  className="rounded border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs"
                 />
                 <input
                   type="text"
                   placeholder="Reason / note"
                   value={walkInReason}
                   onChange={(e) => setWalkInReason(e.target.value)}
-                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  className="rounded border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1.5 text-xs"
                 />
               </div>
             </div>
@@ -2253,13 +2253,13 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setShowWalkIn(false)}
-                className="rounded-lg px-4 py-2 text-sm text-slate-600"
+                className="rounded-xl px-4 py-2 text-sm text-[#4D443B]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                className="rounded-xl bg-[#F26A1B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D8580E]"
               >
                 Add to Queue
               </button>
@@ -2281,12 +2281,12 @@ export default function DashboardPage() {
                 openCollectModal(matches[0]);
               }
             }}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4"
+            className="w-full max-w-sm rounded-2xl bg-[#FAF6EE] p-6 shadow-xl space-y-4"
           >
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2 className="text-lg font-bold text-[#171412]">
               Scan Collection QR / Enter Ticket
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#786B5D]">
               Scan with a handheld/camera scanner or type the ticket number or Order ID.
             </p>
             <input
@@ -2296,19 +2296,19 @@ export default function DashboardPage() {
               value={scanTicketInput}
               onChange={(e) => setScanTicketInput(e.target.value)}
               placeholder="e.g. 12 or SP-JKSP-0012"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowQrScanner(false)}
-                className="rounded-lg px-4 py-2 text-sm text-slate-600"
+                className="rounded-xl px-4 py-2 text-sm text-[#4D443B]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+                className="rounded-xl bg-[#F26A1B] px-4 py-2 text-sm font-semibold text-white"
               >
                 Open Order
               </button>
@@ -2321,7 +2321,7 @@ export default function DashboardPage() {
       {undoToast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-xl"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-xl bg-[#171412] px-4 py-3 text-sm text-white shadow-xl"
         >
           <span>
             Ticket #{undoToast.ticketNumber} moved to{' '}
@@ -2330,14 +2330,14 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={handleRevertStatus}
-            className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-400"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#F26A1B] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#F26A1B]"
           >
             <Undo2 className="h-3.5 w-3.5" /> Undo
           </button>
           <button
             type="button"
             onClick={() => setUndoToast(null)}
-            className="text-xs text-slate-400 hover:text-white"
+            className="text-xs text-[#786B5D] hover:text-white"
           >
             Dismiss
           </button>
@@ -2349,16 +2349,16 @@ export default function DashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form
             onSubmit={handleCreateShop}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4"
+            className="w-full max-w-md rounded-2xl bg-[#FAF6EE] p-6 shadow-xl space-y-4"
           >
-            <h2 className="text-lg font-bold text-slate-900">Register Your Print Shop</h2>
+            <h2 className="text-lg font-bold text-[#171412]">Register Your Print Shop</h2>
             {slugError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+              <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
                 {slugError}
               </div>
             )}
             <div>
-              <label className="block text-xs font-medium text-slate-600">Shop Name</label>
+              <label className="block text-xs font-medium text-[#4D443B]">Shop Name</label>
               <input
                 type="text"
                 required
@@ -2368,11 +2368,11 @@ export default function DashboardPage() {
                   if (!shopSlug) setShopSlug(suggestShopSlug(e.target.value));
                 }}
                 placeholder="e.g. Campus Print Hub"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-medium text-[#4D443B]">
                 Unique URL Slug
               </label>
               <input
@@ -2381,11 +2381,11 @@ export default function DashboardPage() {
                 value={shopSlug}
                 onChange={(e) => setShopSlug(e.target.value)}
                 placeholder="e.g. campus-prints"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-medium text-[#4D443B]">
                 Address (Optional)
               </label>
               <input
@@ -2393,7 +2393,7 @@ export default function DashboardPage() {
                 value={shopAddress}
                 onChange={(e) => setShopAddress(e.target.value)}
                 placeholder="Near Main Gate"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -2401,14 +2401,14 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setShowCreateShop(false)}
-                  className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
+                  className="rounded-xl px-4 py-2 text-sm text-[#4D443B] hover:bg-[#E9DEC9]"
                 >
                   Cancel
                 </button>
               )}
               <button
                 type="submit"
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                className="rounded-xl bg-[#F26A1B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D8580E]"
               >
                 Create Shop
               </button>
@@ -2427,13 +2427,13 @@ export default function DashboardPage() {
               setHoldOrder(null);
               setHoldReason('');
             }}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4"
+            className="w-full max-w-sm rounded-2xl bg-[#FAF6EE] p-6 shadow-xl space-y-4"
           >
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2 className="text-lg font-bold text-[#171412]">
               Hold Order #{holdOrder.ticketNumber}
             </h2>
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-medium text-[#4D443B]">
                 Reason (shown to customer)
               </label>
               <input
@@ -2441,20 +2441,20 @@ export default function DashboardPage() {
                 value={holdReason}
                 onChange={(e) => setHoldReason(e.target.value)}
                 placeholder="e.g. Waiting for A3 paper refill"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setHoldOrder(null)}
-                className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
+                className="rounded-xl px-4 py-2 text-sm text-[#4D443B] hover:bg-[#E9DEC9]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700"
+                className="rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700"
               >
                 Put On Hold
               </button>
@@ -2468,18 +2468,18 @@ export default function DashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form
             onSubmit={handleAdjustPriceSubmit}
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl space-y-4"
+            className="w-full max-w-sm rounded-2xl bg-[#FAF6EE] p-6 shadow-xl space-y-4"
           >
-            <h2 className="text-lg font-bold text-slate-900">
+            <h2 className="text-lg font-bold text-[#171412]">
               Adjust Price (#{adjustOrder.ticketNumber})
             </h2>
             {adjustError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
+              <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-red-700">
                 {adjustError}
               </div>
             )}
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-medium text-[#4D443B]">
                 Adjustment Amount in ₹ (use negative for discount)
               </label>
               <input
@@ -2489,11 +2489,11 @@ export default function DashboardPage() {
                 value={adjustRupees}
                 onChange={(e) => setAdjustRupees(e.target.value)}
                 placeholder="e.g. 15 or -5"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-medium text-[#4D443B]">
                 Reason (visible to customer)
               </label>
               <input
@@ -2502,20 +2502,20 @@ export default function DashboardPage() {
                 value={adjustReason}
                 onChange={(e) => setAdjustReason(e.target.value)}
                 placeholder="e.g. Spiral binding"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
               />
             </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setAdjustOrder(null)}
-                className="rounded-lg px-4 py-2 text-sm text-slate-600 hover:bg-slate-100"
+                className="rounded-xl px-4 py-2 text-sm text-[#4D443B] hover:bg-[#E9DEC9]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+                className="rounded-xl bg-[#F26A1B] px-4 py-2 text-sm font-semibold text-white hover:bg-[#D8580E]"
               >
                 Apply Adjustment
               </button>

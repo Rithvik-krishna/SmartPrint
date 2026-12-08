@@ -1,7 +1,57 @@
 @import "tailwindcss";
 
-body {
-  background-color: #f8fafc;
-  color: #0f172a;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+:root {
+  --sp-cream: #F3ECE0;
+  --sp-cream-elevated: #FAF6EE;
+  --sp-sand: #D9C3A5;
+  --sp-sand-soft: #E9DEC9;
+  --sp-sand-border: #D9C3A5;
+  --sp-orange: #F26A1B;
+  --sp-orange-hover: #D8580E;
+  --sp-orange-soft: #FCE8DA;
+  --sp-ink: #171412;
+  --sp-ink-secondary: #4D443B;
+  --sp-ink-muted: #786B5D;
+}
+
+@layer base {
+  html {
+    background-color: var(--sp-cream);
+    color: var(--sp-ink);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--sp-cream);
+    color: var(--sp-ink);
+    font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background-color: var(--sp-orange);
+    color: #FAF6EE;
+  }
+
+  input,
+  select,
+  textarea {
+    background-color: #FAF6EE;
+    color: var(--sp-ink);
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--sp-orange);
+    outline-offset: 2px;
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
 }

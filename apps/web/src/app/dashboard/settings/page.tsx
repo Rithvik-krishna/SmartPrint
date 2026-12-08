@@ -173,75 +173,75 @@ export default function ShopSettingsPage() {
 
   if (!shop) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-500">
+      <div className="flex min-h-screen items-center justify-center text-[#786B5D]">
         Loading settings...
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-8">
+    <div className="min-h-screen bg-[#F3ECE0] px-4 py-8">
       <div className="mx-auto max-w-3xl space-y-6">
         <Link
           href="/dashboard"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4D443B] hover:text-[#171412]"
         >
           <ArrowLeft className="h-4 w-4" /> Back to Dashboard
         </Link>
-        <h1 className="text-2xl font-bold text-slate-900">{shop.name} — Settings</h1>
+        <h1 className="text-2xl font-bold text-[#171412]">{shop.name} — Settings</h1>
 
         {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             {error}
           </div>
         )}
 
         <form
           onSubmit={handleSave}
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4"
+          className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-6 shadow-sm space-y-4"
         >
-          <h2 className="text-base font-bold text-slate-900">Shop Profile &amp; UPI</h2>
+          <h2 className="text-base font-bold text-[#171412]">Shop Profile &amp; UPI</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-600">Shop Name</label>
+              <label className="block text-xs font-medium text-[#4D443B]">Shop Name</label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">Storefront Slug</label>
+              <label className="block text-xs font-medium text-[#4D443B]">Storefront Slug</label>
               <input
                 type="text"
                 required
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">Address</label>
+              <label className="block text-xs font-medium text-[#4D443B]">Address</label>
               <input
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">Contact Phone</label>
+              <label className="block text-xs font-medium text-[#4D443B]">Contact Phone</label>
               <input
                 type="text"
                 value={contact}
                 onChange={(e) => setContact(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-medium text-[#4D443B]">
                 Shop UPI ID (for counter QR)
               </label>
               <input
@@ -249,11 +249,11 @@ export default function ShopSettingsPage() {
                 value={upiId}
                 onChange={(e) => setUpiId(e.target.value)}
                 placeholder="e.g. myshop@okaxis"
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">
+              <label className="block text-xs font-medium text-[#4D443B]">
                 Wait Estimator (seconds/page)
               </label>
               <input
@@ -264,12 +264,12 @@ export default function ShopSettingsPage() {
                 onChange={(e) =>
                   setSecondsPerPage(Math.max(1, parseInt(e.target.value || '6', 10)))
                 }
-                className="mt-1 min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
               />
             </div>
           </div>
 
-          <div className="space-y-2 border-t border-slate-100 pt-3 text-sm">
+          <div className="space-y-2 border-t border-[#E9DEC9] pt-3 text-sm">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -300,7 +300,7 @@ export default function ShopSettingsPage() {
                 value={pauseMessage}
                 onChange={(e) => setPauseMessage(e.target.value)}
                 placeholder="Pause message shown to customers (e.g. Lunch break, back in 15 min)"
-                className="min-h-[40px] w-full rounded-lg border border-slate-300 px-3 text-sm"
+                className="min-h-[40px] w-full rounded-xl border border-[#D9C3A5] px-3 text-sm"
               />
             )}
           </div>
@@ -308,7 +308,7 @@ export default function ShopSettingsPage() {
           <div className="flex items-center gap-3 pt-2">
             <button
               type="submit"
-              className="min-h-[44px] rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+              className="min-h-[44px] rounded-xl bg-[#F26A1B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#D8580E]"
             >
               Save Settings
             </button>
@@ -321,13 +321,13 @@ export default function ShopSettingsPage() {
         </form>
 
         {/* Subscription & Billing */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+        <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-6 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 className="text-base font-bold text-[#171412]">
                 Shop Subscription (₹99/month)
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#786B5D]">
                 Per-shop plan via Razorpay. Required to accept customer QR orders and manage the queue.
               </p>
             </div>
@@ -343,14 +343,14 @@ export default function ShopSettingsPage() {
           </div>
 
           {shop.subscriptionPeriodEnd && (
-            <p className="text-xs text-slate-600">
+            <p className="text-xs text-[#4D443B]">
               Current billing period ends:{' '}
               <strong>{new Date(shop.subscriptionPeriodEnd).toLocaleDateString()}</strong>
             </p>
           )}
 
           {billingError && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
               {billingError}
             </div>
           )}
@@ -374,7 +374,7 @@ export default function ShopSettingsPage() {
                     setBillingLoading(false);
                   }
                 }}
-                className="min-h-[44px] rounded-xl bg-indigo-600 px-5 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                className="min-h-[44px] rounded-xl bg-[#F26A1B] px-5 py-2 text-sm font-semibold text-white hover:bg-[#D8580E] disabled:opacity-50"
               >
                 {billingLoading ? 'Opening Razorpay...' : 'Pay ₹99/month & Activate'}
               </button>
@@ -402,7 +402,7 @@ export default function ShopSettingsPage() {
                     setBillingLoading(false);
                   }
                 }}
-                className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="min-h-[40px] rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-4 py-2 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9] disabled:opacity-50"
               >
                 {billingLoading ? 'Cancelling...' : 'Cancel Auto-Renewal'}
               </button>
@@ -413,35 +413,35 @@ export default function ShopSettingsPage() {
         {/* Refer & Earn Free Subscription */}
         <div
           id="referrals"
-          className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm space-y-4"
+          className="rounded-2xl border border-[#F26A1B]/35 bg-[#FAF6EE] p-6 shadow-sm space-y-4"
         >
           {!referral ? (
             <div className="space-y-3 animate-pulse">
               <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-indigo-50" />
+                <div className="h-10 w-10 rounded-xl bg-[#FCE8DA]/70" />
                 <div className="space-y-1.5">
-                  <div className="h-4 w-56 rounded bg-slate-200" />
-                  <div className="h-3 w-72 rounded bg-slate-100" />
+                  <div className="h-4 w-56 rounded bg-[#D9C3A5]" />
+                  <div className="h-3 w-72 rounded bg-[#E9DEC9]" />
                 </div>
               </div>
-              <div className="h-2.5 w-full rounded-full bg-slate-100" />
+              <div className="h-2.5 w-full rounded-full bg-[#E9DEC9]" />
               <div className="grid gap-3 sm:grid-cols-2">
-                <div className="h-16 rounded-xl bg-slate-100" />
-                <div className="h-16 rounded-xl bg-slate-100" />
+                <div className="h-16 rounded-xl bg-[#E9DEC9]" />
+                <div className="h-16 rounded-xl bg-[#E9DEC9]" />
               </div>
             </div>
           ) : (
             <>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FCE8DA]/70 text-[#F26A1B]">
                   <Gift className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-slate-900">
+                  <h2 className="text-base font-bold text-[#171412]">
                     Refer {referral.threshold} Paid Shopkeepers, Get 1 Month Free
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#786B5D]">
                     Share your referral code or link. Every {referral.threshold} shopkeepers who
                     sign up and pay for a subscription unlock {referral.freeDaysPerReward} days of
                     free subscription!
@@ -449,7 +449,7 @@ export default function ShopSettingsPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                <span className="rounded-full bg-[#FCE8DA]/70 px-3 py-1 text-xs font-semibold text-[#D8580E]">
                   {referral.qualifiedCount} paid
                 </span>
                 {referral.pendingCount > 0 && (
@@ -462,7 +462,7 @@ export default function ShopSettingsPage() {
 
             {/* Progress Bar */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+              <div className="flex items-center justify-between text-xs font-medium text-[#4D443B]">
                 <span>
                   Progress to next free month:{' '}
                   <strong>
@@ -473,9 +473,9 @@ export default function ShopSettingsPage() {
                   {referral.referralsUntilNextReward} more to go
                 </span>
               </div>
-              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E9DEC9]">
                 <div
-                  className="h-full rounded-full bg-indigo-600 transition-all"
+                  className="h-full rounded-full bg-[#F26A1B] transition-all"
                   style={{
                     width: `${Math.min(
                       100,
@@ -488,12 +488,12 @@ export default function ShopSettingsPage() {
 
             {/* Code & Link */}
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+              <div className="rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] p-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-[#786B5D]">
                   Your Referral Code
                 </p>
                 <div className="mt-1 flex items-center justify-between gap-2">
-                  <code className="text-sm font-bold tracking-wider text-slate-900">
+                  <code className="text-sm font-bold tracking-wider text-[#171412]">
                     {referral.referralCode}
                   </code>
                   <button
@@ -503,7 +503,7 @@ export default function ShopSettingsPage() {
                       setCopiedField('code');
                       setTimeout(() => setCopiedField(null), 2000);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
                   >
                     {copiedField === 'code' ? (
                       <>
@@ -518,8 +518,8 @@ export default function ShopSettingsPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+              <div className="rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] p-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-[#786B5D]">
                   Shareable Referral Link
                 </p>
                 {(() => {
@@ -529,7 +529,7 @@ export default function ShopSettingsPage() {
                       : referral.referralLink;
                   return (
                     <div className="mt-1 flex items-center justify-between gap-2">
-                      <span className="truncate text-xs text-slate-700">
+                      <span className="truncate text-xs text-[#4D443B]">
                         {shareUrl}
                       </span>
                       <button
@@ -539,7 +539,7 @@ export default function ShopSettingsPage() {
                           setCopiedField('link');
                           setTimeout(() => setCopiedField(null), 2000);
                         }}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 py-1 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]"
                       >
                         {copiedField === 'link' ? (
                           <>
@@ -558,7 +558,7 @@ export default function ShopSettingsPage() {
             </div>
 
             {/* Reward summary & manual claim if available */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3 text-xs text-slate-700">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E9DEC9] bg-[#F3ECE0]/70 px-4 py-3 text-xs text-[#4D443B]">
               <div className="flex flex-wrap gap-4">
                 <span>
                   Free months earned: <strong>{referral.freeMonthsEarned}</strong>
@@ -607,7 +607,7 @@ export default function ShopSettingsPage() {
                       setClaimLoading(false);
                     }
                   }}
-                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                 >
                   {claimLoading ? 'Applying...' : 'Apply 1 Free Month to This Shop'}
                 </button>
@@ -619,21 +619,21 @@ export default function ShopSettingsPage() {
             )}
 
             {referral.referrals.length > 0 && (
-              <div className="border-t border-slate-100 pt-3">
-                <p className="mb-2 text-xs font-semibold text-slate-700">
+              <div className="border-t border-[#E9DEC9] pt-3">
+                <p className="mb-2 text-xs font-semibold text-[#4D443B]">
                   Recent Referrals
                 </p>
-                <ul className="divide-y divide-slate-100 text-xs">
+                <ul className="divide-y divide-[#E9DEC9] text-xs">
                   {referral.referrals.map((r) => (
                     <li
                       key={r.id}
                       className="flex items-center justify-between py-2"
                     >
-                      <span className="font-medium text-slate-800">
+                      <span className="font-medium text-[#171412]">
                         {r.referredName}
                       </span>
                       <div className="flex items-center gap-2">
-                        <span className="text-slate-400">
+                        <span className="text-[#786B5D]">
                           {new Date(r.createdAt).toLocaleDateString()}
                         </span>
                         <span
@@ -656,15 +656,15 @@ export default function ShopSettingsPage() {
         </div>
 
         {/* Staff Management */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-          <h2 className="text-base font-bold text-slate-900">Staff Accounts</h2>
-          <ul className="divide-y divide-slate-100 text-sm">
+        <div className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] p-6 shadow-sm space-y-4">
+          <h2 className="text-base font-bold text-[#171412]">Staff Accounts</h2>
+          <ul className="divide-y divide-[#E9DEC9] text-sm">
             {staff.map((m) => (
               <li key={m.id} className="flex items-center justify-between py-2">
                 <span>
                   <strong>{m.user.name}</strong> ({m.user.email})
                 </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                <span className="rounded-full bg-[#E9DEC9] px-2.5 py-0.5 text-xs font-semibold text-[#4D443B]">
                   {m.role}
                 </span>
               </li>
@@ -677,19 +677,19 @@ export default function ShopSettingsPage() {
               value={staffEmail}
               onChange={(e) => setStaffEmail(e.target.value)}
               placeholder="Staff member's registered email"
-              className="min-h-[40px] flex-1 rounded-lg border border-slate-300 px-3 text-sm"
+              className="min-h-[40px] flex-1 rounded-xl border border-[#D9C3A5] px-3 text-sm"
             />
             <select
               value={staffRole}
               onChange={(e) => setStaffRole(e.target.value as 'OPERATOR' | 'OWNER')}
-              className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+              className="min-h-[40px] rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-3 text-sm"
             >
               <option value="OPERATOR">Operator</option>
               <option value="OWNER">Owner</option>
             </select>
             <button
               type="submit"
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#171412] px-4 text-xs font-semibold text-white hover:bg-[#2E2823]"
             >
               <UserPlus className="h-3.5 w-3.5" /> Add Staff
             </button>
