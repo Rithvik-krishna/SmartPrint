@@ -30,10 +30,14 @@ export class ReferralsService {
   }
 
   private getWebBaseUrl(): string {
+    const fallback =
+      process.env.NODE_ENV === 'production'
+        ? 'https://smart-print-gamma.vercel.app'
+        : 'http://localhost:3000';
     return (
       process.env.WEB_URL ||
       process.env.APP_BASE_URL ||
-      'http://localhost:3000'
+      fallback
     ).replace(/\/+$/, '');
   }
 
