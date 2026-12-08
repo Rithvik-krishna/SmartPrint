@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -83,5 +84,50 @@ export class AuthController {
   @Get('me')
   me(@Req() req: { user: { userId: string } }) {
     return this.authService.getProfile(req.user.userId);
+  }
+
+  @Get('google')
+  googleAuth(@Res() res: Response) {
+    try {
+      const url = this.authService.getGoogleAuthUrl();
+      return res.redirect(url);
+    } catch (err) {
+      const webBaseUrl = this.authService.getWebBaseUrl();
+      const message = err instanceof Error ? err.message : 'Google sign-in is unavailable';
+      return res.redirect(`${webBaseUrl}/login?error=${encodeURIComponent(message)}`);
+    }
+  }
+
+  @Get('google/callback')
+  async googleCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') oauthError: string | undefined,
+    @Res() res: Response,
+  ) {
+    const webBaseUrl = this.authService.getWebBaseUrl();
+
+    if (oauthError) {
+      return res.redirect(
+        `${webBaseUrl}/login?error=${encodeURIComponent('Google sign-in was cancelled or denied')}`,
+      );
+    }
+
+    if (!code || !state) {
+      return res.redirect(
+        `${webBaseUrl}/login?error=${encodeURIComponent('Missing Google OAuth callback parameters')}`,
+      );
+    }
+
+    try {
+      const result = await this.authService.handleGoogleCallback(code, state);
+      setSessionCookie(res, result.accessToken);
+      return res.redirect(
+        `${webBaseUrl}/login#googleToken=${encodeURIComponent(result.accessToken)}`,
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Google sign-in failed';
+      return res.redirect(`${webBaseUrl}/login?error=${encodeURIComponent(message)}`);
+    }
   }
 }
