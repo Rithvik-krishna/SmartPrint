@@ -8,7 +8,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { IsEmail, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -16,29 +16,36 @@ import { LoginRateLimitGuard } from './login-rate-limit.guard';
 
 class RegisterDto {
   @IsString()
+  @MaxLength(100)
   name!: string;
 
   @IsEmail()
+  @MaxLength(200)
   email!: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(30)
   phone?: string;
 
   @IsString()
   @MinLength(6)
+  @MaxLength(128)
   password!: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   referralCode?: string;
 }
 
 class LoginDto {
   @IsEmail()
+  @MaxLength(200)
   email!: string;
 
   @IsString()
+  @MaxLength(128)
   password!: string;
 }
 

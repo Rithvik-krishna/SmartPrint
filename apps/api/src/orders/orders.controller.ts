@@ -19,6 +19,8 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -46,10 +48,12 @@ class OrderDocumentItemDto implements OrderDocumentItemInput {
 
   @IsNumber()
   @Min(1)
+  @Max(500)
   copies!: number;
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   pageRange?: string;
 }
 
@@ -75,14 +79,17 @@ class CreateOrderDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   customerReference?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(30)
   customerPhone?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(300)
   notes?: string;
 
   @IsOptional()
@@ -197,6 +204,7 @@ class RecordPaymentDto {
 export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
+  @UseGuards(TrackRateLimitGuard)
   @Post()
   createOrder(@Body() dto: CreateOrderDto) {
     return this.ordersService.createOrder({

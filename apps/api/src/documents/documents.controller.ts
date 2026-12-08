@@ -13,12 +13,14 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { TrackRateLimitGuard } from '../orders/track-rate-limit.guard';
 import { DocumentsService } from './documents.service';
 
 @Controller('documents')
 export class DocumentsController {
   constructor(private readonly documentsService: DocumentsService) {}
 
+  @UseGuards(TrackRateLimitGuard)
   @Post('upload/:shopId')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -56,6 +58,7 @@ export class DocumentsController {
       sig,
     );
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader(
       'Content-Disposition',
@@ -76,6 +79,7 @@ export class DocumentsController {
       req.user.userId,
     );
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader(
       'Content-Disposition',

@@ -27,6 +27,12 @@ export class TrackRateLimitGuard implements CanActivate {
       );
     }
 
+    if (this.hits.size > 5000) {
+      for (const [k, times] of this.hits.entries()) {
+        if (!times.some((ts) => ts > windowStart)) this.hits.delete(k);
+      }
+    }
+
     recent.push(now);
     this.hits.set(ip, recent);
     return true;

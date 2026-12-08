@@ -199,6 +199,25 @@ export class ShopsService {
   ) {
     const existing = await this.assertShopAccess(shopId, userId);
 
+    const ownerOnlyChanged =
+      data.upiId !== undefined ||
+      data.customerUpiEnabled !== undefined ||
+      data.slug !== undefined ||
+      data.pricingConfig !== undefined ||
+      data.addonsConfig !== undefined;
+
+    if (ownerOnlyChanged && existing.ownerId !== userId) {
+      const staffRecord = await this.prisma.shopStaff.findUnique({
+        where: { shopId_userId: { shopId, userId } },
+        select: { role: true },
+      });
+      if (staffRecord?.role !== 'OWNER') {
+        throw new ForbiddenException(
+          'Only a shop owner can update UPI, slug, pricing, or add-on settings',
+        );
+      }
+    }
+
     let nextSlug: string | undefined;
     if (data.slug !== undefined && data.slug !== existing.slug) {
       const slugCheck = validateShopSlug(data.slug);

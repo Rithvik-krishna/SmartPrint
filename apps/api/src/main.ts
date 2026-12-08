@@ -1,6 +1,8 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { Request, Response, NextFunction } from 'express';
 import { AppModule } from './app.module';
+import { getAllowedOrigins } from './common/cors';
 
 async function bootstrap() {
   const jwtSecret = process.env.JWT_SECRET;
@@ -14,21 +16,23 @@ async function bootstrap() {
 
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
-  const allowedOrigins = Array.from(
-    new Set(
-      [
-        process.env.APP_BASE_URL,
-        process.env.WEB_URL,
-        ...(process.env.CORS_ORIGINS?.split(',') ?? []),
-        'http://localhost:3000',
-      ]
-        .filter((v): v is string => Boolean(v?.trim()))
-        .map((v) => v.trim().replace(/\/+$/, '')),
-    ),
-  );
+  const expressApp = app.getHttpAdapter().getInstance();
+  expressApp.set('trust proxy', 1);
+  expressApp.disable('x-powered-by');
+
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   app.enableCors({
-    origin: allowedOrigins,
+    origin: getAllowedOrigins(),
     credentials: true,
   });
 

@@ -8,10 +8,35 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
 import { PrismaService } from '../prisma/prisma.service';
+import { getAllowedOrigins } from '../common/cors';
+
+function sanitizeOrderForCustomer(order: unknown): unknown {
+  if (!order || typeof order !== 'object') return order;
+  const o = order as Record<string, unknown>;
+  return {
+    id: o.id,
+    publicToken: o.publicToken,
+    orderCode: o.orderCode,
+    ticketNumber: o.ticketNumber,
+    orderStatus: o.orderStatus,
+    paymentStatus: o.paymentStatus,
+    holdReason: o.holdReason ?? null,
+    totalAmountPaise: o.totalAmountPaise,
+    queuePosition: o.queuePosition,
+    createdAt: o.createdAt,
+  };
+}
 
 @WebSocketGateway({
   cors: {
-    origin: '*',
+    origin: (_origin, callback) => {
+      if (!_origin || getAllowedOrigins().includes(_origin.replace(/\/+$/, ''))) {
+        callback(null, true);
+      } else {
+        callback(new Error('Origin not allowed by WebSocket CORS'));
+      }
+    },
+    credentials: true,
   },
 })
 export class RealtimeGateway {
@@ -96,6 +121,8 @@ export class RealtimeGateway {
 
   emitOrderUpdated(shopId: string, publicToken: string, order: unknown) {
     this.server.to(`shop:${shopId}`).emit('order:updated', order);
-    this.server.to(`order:${publicToken}`).emit('order:updated', order);
+    this.server
+      .to(`order:${publicToken}`)
+      .emit('order:updated', sanitizeOrderForCustomer(order));
   }
 }

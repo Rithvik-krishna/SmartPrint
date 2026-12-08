@@ -29,6 +29,12 @@ export class LoginRateLimitGuard implements CanActivate {
       );
     }
 
+    if (this.attempts.size > 5000) {
+      for (const [k, times] of this.attempts.entries()) {
+        if (!times.some((ts) => ts > windowStart)) this.attempts.delete(k);
+      }
+    }
+
     recent.push(now);
     this.attempts.set(key, recent);
     return true;

@@ -715,10 +715,23 @@ export default function DashboardPage() {
       return;
     }
 
+    const escapeHtml = (value: string) =>
+      value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const safeTitle = escapeHtml(doc.originalFilename);
+    const safePageRange = escapeHtml(
+      doc.pageRange || `All (${doc.pageCount})`,
+    );
+
     const html = `<!doctype html>
 <html>
 <head>
-  <title>Print: ${doc.originalFilename}</title>
+  <title>Print: ${safeTitle}</title>
   <style>
     @page { size: ${paper} ${orient}; margin: 0; }
     * { box-sizing: border-box; }
@@ -740,7 +753,7 @@ export default function DashboardPage() {
       <span class="badge">${colourLabel}</span>
       <span class="badge">${duplexLabel}</span>
       <span class="badge">${paper} • ${orient}</span>
-      <span class="badge">Pages: ${doc.pageRange || 'All (' + doc.pageCount + ')'}</span>
+      <span class="badge">Pages: ${safePageRange}</span>
     </div>
     <button class="btn" onclick="triggerPrint()">Open Print Dialog</button>
   </div>

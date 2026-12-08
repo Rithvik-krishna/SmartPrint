@@ -98,6 +98,9 @@ export class OrdersService {
   ) {
     const hasDocs = Boolean(data.items && data.items.length > 0);
     const hasManual = Boolean(data.manualItems && data.manualItems.length > 0);
+    if (!isWalkIn && hasManual) {
+      throw new ForbiddenException('Manual items are only allowed on walk-in staff orders');
+    }
     if (!hasDocs && !hasManual) {
       throw new BadRequestException('At least one document or manual item is required');
     }
@@ -1418,8 +1421,11 @@ export class OrdersService {
     ].join(',');
 
     const escapeCsv = (val: string | number | null | undefined) => {
-      const s = String(val ?? '');
-      return s.includes(',') || s.includes('"') || s.includes('\n')
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) {
+        s = `'${s}`;
+      }
+      return s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')
         ? `"${s.replace(/"/g, '""')}"`
         : s;
     };

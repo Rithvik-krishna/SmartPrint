@@ -28,6 +28,15 @@ const Razorpay = require('razorpay') as new (opts: {
       status?: string;
     }>;
   };
+  payments: {
+    fetch: (paymentId: string) => Promise<{
+      id: string;
+      order_id?: string;
+      amount: number;
+      currency: string;
+      status: string;
+    }>;
+  };
 };
 
 @Injectable()
@@ -136,11 +145,27 @@ export class RazorpayService {
     }
 
     if (input.publicToken?.trim()) {
+      const { keyId } = this.getCredentials();
+      const client = new Razorpay({ key_id: keyId, key_secret: keySecret });
+      const rzpPayment = await client.payments.fetch(paymentId).catch(() => null);
+      if (
+        !rzpPayment ||
+        rzpPayment.order_id !== orderId ||
+        !['captured', 'authorized'].includes(rzpPayment.status)
+      ) {
+        throw new BadRequestException('Razorpay payment is not captured or order mismatch.');
+      }
+
+      const verifiedAmountPaise = Number(rzpPayment.amount);
+      if (!Number.isInteger(verifiedAmountPaise) || verifiedAmountPaise <= 0) {
+        throw new BadRequestException('Invalid Razorpay payment amount.');
+      }
+
       await this.recordOrderPaymentByPublicToken(
         input.publicToken.trim(),
         orderId,
         paymentId,
-        input.amountPaise,
+        verifiedAmountPaise,
       );
     }
 
@@ -156,8 +181,13 @@ export class RazorpayService {
     publicToken: string,
     razorpayOrderId: string,
     razorpayPaymentId: string,
-    amountPaiseInput?: number,
+    verifiedAmountPaise: number,
   ): Promise<void> {
+    const existingGlobalPayment = await this.prisma.payment.findFirst({
+      where: { notes: { contains: razorpayPaymentId } },
+      select: { id: true, orderId: true },
+    });
+
     const order = await this.prisma.order.findUnique({
       where: { publicToken },
       include: {
@@ -167,20 +197,17 @@ export class RazorpayService {
     });
     if (!order) return;
 
-    const alreadyRecorded = order.payments.some((p) =>
-      p.notes?.includes(razorpayPaymentId),
-    );
-    if (alreadyRecorded) return;
+    if (existingGlobalPayment) {
+      if (existingGlobalPayment.orderId === order.id) return;
+      throw new BadRequestException('Razorpay payment ID has already been applied to another order.');
+    }
 
     const alreadyPaidPaise = order.payments.reduce(
       (sum, p) => sum + p.amountPaise,
       0,
     );
     const remainingPaise = Math.max(0, order.totalAmountPaise - alreadyPaidPaise);
-    const amountPaise =
-      amountPaiseInput && Number.isInteger(amountPaiseInput) && amountPaiseInput > 0
-        ? Math.min(amountPaiseInput, remainingPaise || amountPaiseInput)
-        : remainingPaise;
+    const amountPaise = Math.min(verifiedAmountPaise, remainingPaise);
 
     if (amountPaise <= 0) return;
 

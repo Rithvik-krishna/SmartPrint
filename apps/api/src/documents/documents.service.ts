@@ -243,7 +243,15 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    const safeExt = path.extname(file.originalname).toLowerCase() || '.bin';
+    const safeOriginalName =
+      Array.from(path.basename(file.originalname || 'document'))
+        .map((ch) => {
+          const code = ch.charCodeAt(0);
+          return code < 32 || code === 127 || '<>:"/\\|?*'.includes(ch) ? '_' : ch;
+        })
+        .join('')
+        .slice(0, 180) || 'document';
+    const safeExt = path.extname(safeOriginalName).toLowerCase() || '.bin';
     const storageKey = `${shopId}/${randomUUID()}${safeExt}`;
 
     if (this.r2Client && this.r2Bucket) {
@@ -267,7 +275,7 @@ export class DocumentsService implements OnModuleInit, OnModuleDestroy {
     const doc = await this.prisma.document.create({
       data: {
         shopId,
-        originalFilename: file.originalname,
+        originalFilename: safeOriginalName,
         storageKey,
         mimeType: file.mimetype,
         pageCount,
