@@ -472,6 +472,19 @@ export default function DashboardPage() {
     };
   }, [activeShopId]);
 
+  // Background prefetch sub-pages and common tabs so navigation feels instant
+  useEffect(() => {
+    if (!activeShopId) return;
+    router.prefetch('/dashboard/summary');
+    router.prefetch('/dashboard/pricing');
+    router.prefetch('/dashboard/qr');
+    router.prefetch('/dashboard/settings');
+    prefetchApi(`/orders/shop/${activeShopId}/summary`);
+    prefetchApi(`/orders/shop/${activeShopId}?view=ready&page=1`);
+    prefetchApi(`/shops/${activeShopId}/staff`);
+    prefetchApi('/referrals/me');
+  }, [activeShopId, router]);
+
   const showUndoToast = (order: OrderItem, newStatus: string) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
     setUndoToast({
@@ -502,6 +515,14 @@ export default function DashboardPage() {
     setPage(1);
     setOpenMenuOrderId(null);
     if (activeShop) {
+      const cachedQueue = getCached<{
+        orders: OrderItem[];
+        pagination: PaginationInfo;
+      }>(`/orders/shop/${activeShop.id}?view=${nextView}&page=1`);
+      if (cachedQueue) {
+        setOrders(cachedQueue.orders);
+        setPagination(cachedQueue.pagination);
+      }
       await loadQueue(activeShop.id, nextView, 1);
     }
   };
@@ -547,13 +568,22 @@ export default function DashboardPage() {
       if (entered === null) return;
       msg = entered;
     }
-    const updated = await apiFetch<Shop>(`/shops/${activeShop.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ isPaused: nextPaused, pauseMessage: msg }),
-    });
-    updateShopInCache(updated);
-    setActiveShop(updated);
-    setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    const prevShop = activeShop;
+    const optimistic = { ...activeShop, isPaused: nextPaused, pauseMessage: msg };
+    setActiveShop(optimistic);
+    setShops((prev) => prev.map((s) => (s.id === optimistic.id ? optimistic : s)));
+    try {
+      const updated = await apiFetch<Shop>(`/shops/${activeShop.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ isPaused: nextPaused, pauseMessage: msg }),
+      });
+      updateShopInCache(updated);
+      setActiveShop(updated);
+      setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    } catch {
+      setActiveShop(prevShop);
+      setShops((prev) => prev.map((s) => (s.id === prevShop.id ? prevShop : s)));
+    }
   };
 
   const handleCreateShop = async (e: React.FormEvent) => {
@@ -1167,7 +1197,7 @@ export default function DashboardPage() {
 
         {/* D1: First-login Onboarding Checklist */}
         {activeShop && !onboardingDismissed && onboardingDoneCount < onboardingSteps.length && (
-          <div className="rounded-2xl border border-[#F26A1B]/35 bg-[#FCE8DA]/70/60 p-4">
+          <div className="rounded-2xl border border-[#F26A1B]/35 bg-[#FCE8DA]/55 p-4">
             <div className="flex items-center justify-between">
               <p className="text-sm font-bold text-[#171412]">
                 Shop Setup Checklist ({onboardingDoneCount}/{onboardingSteps.length})
@@ -1288,60 +1318,74 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Clickable Stats Overview */}
+        {/* Compact 4-Metric Overview Strip */}
         {stats && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-            {(
-              [
-                { label: 'Today', value: stats.ordersToday, targetView: 'all' as QueueView },
-                { label: 'Pending', value: stats.pendingOrders, targetView: 'active' as QueueView },
-                { label: 'Printing', value: stats.printingOrders, targetView: 'active' as QueueView },
-                { label: 'Ready', value: stats.readyForCollection, targetView: 'ready' as QueueView },
-                { label: 'Completed', value: stats.completedOrders, targetView: 'completed' as QueueView },
-                { label: 'Unpaid', value: stats.unpaidOrders, targetView: 'unpaid' as QueueView },
-                {
-                  label: 'Collected',
-                  value: `₹${paiseToRupees(stats.totalCollectedTodayPaise).toFixed(0)}`,
-                  targetView: null,
-                },
-              ] as const
-            ).map((s) =>
-              s.targetView ? (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={() => switchView(s.targetView)}
-                  className={`rounded-xl border p-3.5 text-left shadow-sm transition hover:border-[#F26A1B]/50 ${
-                    queueView === s.targetView
-                      ? 'border-[#F26A1B]/50 bg-[#FCE8DA]/70/40'
-                      : 'border-[#D9C3A5] bg-[#FAF6EE]'
-                  }`}
-                >
-                  <p className="text-xs text-[#786B5D]">{s.label}</p>
-                  <p className="mt-1 text-xl font-bold text-[#171412]">{s.value}</p>
-                </button>
-              ) : (
-                <div
-                  key={s.label}
-                  className="rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] p-3.5 shadow-sm"
-                >
-                  <p className="text-xs text-[#786B5D]">{s.label}</p>
-                  <p className="mt-1 text-xl font-bold text-[#171412]">{s.value}</p>
-                </div>
-              ),
-            )}
+          <div className="grid grid-cols-2 divide-y divide-[#E9DEC9] overflow-hidden rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] shadow-xs sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            <button
+              type="button"
+              onClick={() => switchView('active')}
+              className={`p-4 text-left transition hover:bg-[#F3ECE0]/70 ${
+                queueView === 'active' ? 'bg-[#FCE8DA]/45' : ''
+              }`}
+            >
+              <p className="text-xs font-medium text-[#786B5D]">Active Queue</p>
+              <p className="font-mono-num mt-1 text-2xl font-extrabold text-[#171412]">
+                {stats.pendingOrders + stats.printingOrders}
+                {stats.printingOrders > 0 && (
+                  <span className="ml-2 text-xs font-semibold text-[#F26A1B]">
+                    ({stats.printingOrders} printing)
+                  </span>
+                )}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchView('ready')}
+              className={`p-4 text-left transition hover:bg-[#F3ECE0]/70 ${
+                queueView === 'ready' ? 'bg-[#FCE8DA]/45' : ''
+              }`}
+            >
+              <p className="text-xs font-medium text-[#786B5D]">Ready for Pickup</p>
+              <p className="font-mono-num mt-1 text-2xl font-extrabold text-[#171412]">
+                {stats.readyForCollection}
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchView('unpaid')}
+              className={`p-4 text-left transition hover:bg-[#F3ECE0]/70 ${
+                queueView === 'unpaid' ? 'bg-[#FCE8DA]/45' : ''
+              }`}
+            >
+              <p className="text-xs font-medium text-[#786B5D]">Unpaid Counter</p>
+              <p className="font-mono-num mt-1 text-2xl font-extrabold text-[#171412]">
+                {stats.unpaidOrders}
+              </p>
+            </button>
+            <Link
+              href="/dashboard/summary"
+              className="block p-4 text-left transition hover:bg-[#F3ECE0]/70"
+            >
+              <p className="text-xs font-medium text-[#786B5D]">Collected Today</p>
+              <p className="font-mono-num mt-1 text-2xl font-extrabold text-[#171412]">
+                ₹{paiseToRupees(stats.totalCollectedTodayPaise).toFixed(0)}
+                <span className="ml-2 text-xs font-medium text-[#786B5D]">
+                  · {stats.ordersToday} orders
+                </span>
+              </p>
+            </Link>
           </div>
         )}
 
-        {/* FIFO Print Queue */}
-        <section className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] shadow-sm">
+        {/* Print Queue */}
+        <section className="rounded-2xl border border-[#D9C3A5] bg-[#FAF6EE] shadow-xs">
           <div className="border-b border-[#D9C3A5] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[#171412]">
-                Print Queue (FIFO)
+              <h2 className="text-base font-bold text-[#171412]">
+                Print Queue
               </h2>
               <p className="text-xs text-[#786B5D]">
-                Active work in FIFO order. Completed, collected &amp; cancelled orders live in history tabs.
+                Orders in arrival order. Completed and collected jobs move to history tabs.
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5" role="tablist">
@@ -1395,6 +1439,12 @@ export default function DashboardPage() {
                   0,
                   Math.floor((nowMs - new Date(order.createdAt).getTime()) / 60_000),
                 );
+                const waitLabel =
+                  waitMinutes >= 1440
+                    ? `${Math.floor(waitMinutes / 1440)}d ago`
+                    : waitMinutes >= 60
+                      ? `${Math.floor(waitMinutes / 60)}h ${waitMinutes % 60}m`
+                      : `${waitMinutes}m`;
                 const waitBadgeClass =
                   waitMinutes >= WAIT_TIME_THRESHOLDS.RED_MINUTES
                     ? 'bg-red-100 text-red-800'
@@ -1447,7 +1497,7 @@ export default function DashboardPage() {
                         ? 'Collect & take payment'
                         : 'Confirm collection',
                     onClick: () => openCollectModal(order),
-                    className: 'bg-teal-600 text-white hover:bg-teal-700',
+                    className: 'bg-[#171412] text-[#FAF6EE] hover:bg-[#2E2823]',
                   };
                 }
 
@@ -1459,7 +1509,7 @@ export default function DashboardPage() {
                       isHighlighted
                         ? 'bg-emerald-50/70 border-l-4 border-l-emerald-500 p-5'
                         : isNext
-                          ? 'bg-[#FCE8DA]/70/50 border-l-4 border-l-indigo-600 p-6'
+                          ? 'bg-[#FCE8DA]/45 border-l-4 border-l-[#F26A1B] p-6'
                           : 'p-5'
                     }`}
                   >
@@ -1488,11 +1538,11 @@ export default function DashboardPage() {
                           >
                             {order.paymentStatus}
                           </span>
-                          {!isTerminal && (
+                          {!isTerminal && order.orderStatus !== 'READY_FOR_COLLECTION' && (
                             <span
                               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${waitBadgeClass}`}
                             >
-                              <Clock className="h-3 w-3" /> waiting {waitMinutes} min
+                              <Clock className="h-3 w-3" /> {waitLabel}
                             </span>
                           )}
                           {isNext && (

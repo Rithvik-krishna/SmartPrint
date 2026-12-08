@@ -31,7 +31,6 @@ import {
   ArrowDown,
   ChevronDown,
   ChevronUp,
-  Sparkles,
   CopyCheck,
   RefreshCw,
   X,
@@ -662,35 +661,79 @@ export default function CustomerShopPage() {
             )}
           </div>
 
-          {/* 3-step How it works strip */}
-          <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-[#FCE8DA]/70/70 px-3 py-2 text-center text-[11px] font-medium text-[#171412]">
-            <span>1. Upload files</span>
-            <span>2. Pick settings</span>
-            <span>3. Pay at counter</span>
-          </div>
+          {/* Mobile compact rates summary (keeps upload above the fold) */}
+          <details className="mt-2.5 rounded-xl bg-[#F3ECE0] px-3 py-2 text-xs sm:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-[#171412] [&::-webkit-details-marker]:hidden">
+              <span>
+                B&amp;W ₹{pricing.rates.A4_BW_SINGLE}
+                {services.colour !== false ? ` · Colour ₹${pricing.rates.A4_COLOUR_SINGLE}` : ''}
+                <span className="ml-1.5 font-normal text-[#786B5D]">/ page</span>
+              </span>
+              <span className="text-[11px] font-semibold text-[#F26A1B]">
+                Rates &amp; steps ▾
+              </span>
+            </summary>
+            <div className="mt-2.5 space-y-2 border-t border-[#D9C3A5] pt-2">
+              <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[#FCE8DA]/60 px-2 py-1.5 text-center text-[11px] font-medium text-[#171412]">
+                <span>1. Upload</span>
+                <span>2. Settings</span>
+                <span>3. Pay</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 text-xs">
+                <div>
+                  <span className="text-[#786B5D]">A4 B&amp;W 1-side:</span>{' '}
+                  <strong className="text-[#171412]">₹{pricing.rates.A4_BW_SINGLE}</strong>
+                </div>
+                <div>
+                  <span className="text-[#786B5D]">A4 B&amp;W 2-side:</span>{' '}
+                  <strong className="text-[#171412]">₹{pricing.rates.A4_BW_DOUBLE}</strong>
+                </div>
+                {services.colour !== false && (
+                  <>
+                    <div>
+                      <span className="text-[#786B5D]">A4 Colour 1-side:</span>{' '}
+                      <strong className="text-[#171412]">₹{pricing.rates.A4_COLOUR_SINGLE}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[#786B5D]">A4 Colour 2-side:</span>{' '}
+                      <strong className="text-[#171412]">₹{pricing.rates.A4_COLOUR_DOUBLE}</strong>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </details>
 
-          {/* Rate Card */}
-          <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-[#F3ECE0] p-2.5 text-xs sm:grid-cols-4">
-            <div>
-              <span className="text-[#786B5D]">A4 B&amp;W 1-side:</span>{' '}
-              <strong className="text-[#171412]">₹{pricing.rates.A4_BW_SINGLE}</strong>
+          {/* Desktop 3-step How it works strip & Rate Card */}
+          <div className="hidden sm:block">
+            <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl bg-[#FCE8DA]/60 px-3 py-2 text-center text-[11px] font-medium text-[#171412]">
+              <span>1. Upload files</span>
+              <span>2. Pick settings</span>
+              <span>3. Pay at counter</span>
             </div>
-            <div>
-              <span className="text-[#786B5D]">A4 B&amp;W 2-side:</span>{' '}
-              <strong className="text-[#171412]">₹{pricing.rates.A4_BW_DOUBLE}</strong>
+
+            <div className="mt-2.5 grid grid-cols-4 gap-2 rounded-xl bg-[#F3ECE0] p-2.5 text-xs">
+              <div>
+                <span className="text-[#786B5D]">A4 B&amp;W 1-side:</span>{' '}
+                <strong className="text-[#171412]">₹{pricing.rates.A4_BW_SINGLE}</strong>
+              </div>
+              <div>
+                <span className="text-[#786B5D]">A4 B&amp;W 2-side:</span>{' '}
+                <strong className="text-[#171412]">₹{pricing.rates.A4_BW_DOUBLE}</strong>
+              </div>
+              {services.colour !== false && (
+                <>
+                  <div>
+                    <span className="text-[#786B5D]">A4 Colour 1-side:</span>{' '}
+                    <strong className="text-[#171412]">₹{pricing.rates.A4_COLOUR_SINGLE}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[#786B5D]">A4 Colour 2-side:</span>{' '}
+                    <strong className="text-[#171412]">₹{pricing.rates.A4_COLOUR_DOUBLE}</strong>
+                  </div>
+                </>
+              )}
             </div>
-            {services.colour !== false && (
-              <>
-                <div>
-                  <span className="text-[#786B5D]">A4 Colour 1-side:</span>{' '}
-                  <strong className="text-[#171412]">₹{pricing.rates.A4_COLOUR_SINGLE}</strong>
-                </div>
-                <div>
-                  <span className="text-[#786B5D]">A4 Colour 2-side:</span>{' '}
-                  <strong className="text-[#171412]">₹{pricing.rates.A4_COLOUR_DOUBLE}</strong>
-                </div>
-              </>
-            )}
           </div>
 
           <p className="mt-2 text-[11px] text-[#786B5D]">
@@ -739,45 +782,89 @@ export default function CustomerShopPage() {
                 setDragActive(false);
                 if (!shopBlocked) handleFilesSelected(e.dataTransfer.files);
               }}
-              className={`rounded-2xl border-2 border-dashed p-5 text-center transition ${
+              className={`rounded-2xl border-2 border-dashed transition ${
+                docs.length > 0 ? 'p-3.5 sm:px-5' : 'p-6 text-center'
+              } ${
                 shopBlocked
                   ? 'border-[#D9C3A5] bg-[#E9DEC9] opacity-60'
                   : dragActive
                     ? 'border-[#F26A1B] bg-[#FCE8DA]/70'
-                    : 'border-[#F26A1B]/50 bg-[#FAF6EE] hover:border-[#F26A1B]'
+                    : 'border-[#D9C3A5] bg-[#FAF6EE] hover:border-[#F26A1B]'
               }`}
             >
-              <Upload className="mx-auto h-7 w-7 text-[#F26A1B]" />
-              <p className="mt-2 text-sm font-semibold text-[#171412]">
-                {docs.length > 0 ? 'Add more files' : t.uploadTap}
-              </p>
-              <p className="mt-0.5 text-xs text-[#786B5D]">
-                PDF, JPG, JPEG, PNG (up to 25 MB • phone photos auto-optimized)
-              </p>
-              <div className="mt-3 flex flex-wrap justify-center gap-2">
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#F26A1B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#D8580E]">
-                  <Upload className="h-4 w-4" /> Choose Files
-                  <input
-                    type="file"
-                    multiple
-                    disabled={shopBlocked}
-                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                    className="hidden"
-                    onChange={(e) => handleFilesSelected(e.target.files)}
-                  />
-                </label>
-                <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-4 py-2 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]">
-                  <Camera className="h-4 w-4" /> Take Photo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    disabled={shopBlocked}
-                    className="hidden"
-                    onChange={(e) => handleFilesSelected(e.target.files)}
-                  />
-                </label>
-              </div>
+              {docs.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Upload className="h-4 w-4 shrink-0 text-[#F26A1B]" />
+                    <div>
+                      <p className="text-sm font-semibold text-[#171412]">
+                        Add more files
+                      </p>
+                      <p className="text-[11px] text-[#786B5D]">
+                        PDF, JPG, PNG • up to 500 MB
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#F26A1B] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#D8580E]">
+                      <Upload className="h-3.5 w-3.5" /> Choose Files
+                      <input
+                        type="file"
+                        multiple
+                        disabled={shopBlocked}
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                        className="hidden"
+                        onChange={(e) => handleFilesSelected(e.target.files)}
+                      />
+                    </label>
+                    <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] px-3 py-1.5 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]">
+                      <Camera className="h-3.5 w-3.5" /> Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={shopBlocked}
+                        className="hidden"
+                        onChange={(e) => handleFilesSelected(e.target.files)}
+                      />
+                    </label>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <Upload className="mx-auto h-7 w-7 text-[#F26A1B]" />
+                  <p className="mt-2 text-sm font-semibold text-[#171412]">
+                    {t.uploadTap}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#786B5D]">
+                    PDF, JPG, JPEG, PNG (up to 500 MB • phone photos auto-optimized)
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#F26A1B] px-5 py-2 text-xs font-semibold text-white hover:bg-[#D8580E]">
+                      <Upload className="h-4 w-4" /> Choose Files
+                      <input
+                        type="file"
+                        multiple
+                        disabled={shopBlocked}
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                        className="hidden"
+                        onChange={(e) => handleFilesSelected(e.target.files)}
+                      />
+                    </label>
+                    <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-4 py-2 text-xs font-semibold text-[#4D443B] hover:bg-[#E9DEC9]">
+                      <Camera className="h-4 w-4" /> Take Photo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={shopBlocked}
+                        className="hidden"
+                        onChange={(e) => handleFilesSelected(e.target.files)}
+                      />
+                    </label>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Uploaded Documents */}
@@ -875,108 +962,167 @@ export default function CustomerShopPage() {
                     </button>
                   )}
 
-                  {/* Preset Chips (C4) */}
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => applyPreset(idx, 'BW_NOTES')}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#D9C3A5] bg-[#F3ECE0] px-3 text-xs font-medium text-[#4D443B] hover:bg-[#FCE8DA]/70"
-                    >
-                      <Sparkles className="h-3 w-3 text-[#F26A1B]" /> B&amp;W notes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => applyPreset(idx, 'BW_DUPLEX')}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#D9C3A5] bg-[#F3ECE0] px-3 text-xs font-medium text-[#4D443B] hover:bg-[#FCE8DA]/70"
-                    >
-                      B&amp;W double-sided
-                    </button>
-                    {services.colour !== false && (
-                      <button
-                        type="button"
-                        onClick={() => applyPreset(idx, 'COLOUR')}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-fuchsia-200 bg-fuchsia-50 px-3 text-xs font-medium text-fuchsia-800 hover:bg-fuchsia-100"
-                      >
-                        Colour
-                      </button>
-                    )}
-                    {docs.length > 1 && (
+                  {/* Quick Presets */}
+                  {docs.length > 1 && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => applyPreset(idx, 'BW_NOTES')}
+                          className="inline-flex min-h-[34px] items-center rounded-lg border border-[#D9C3A5] bg-[#F3ECE0] px-2.5 text-xs font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
+                        >
+                          B&amp;W notes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => applyPreset(idx, 'BW_DUPLEX')}
+                          className="inline-flex min-h-[34px] items-center rounded-lg border border-[#D9C3A5] bg-[#F3ECE0] px-2.5 text-xs font-medium text-[#4D443B] hover:bg-[#E9DEC9]"
+                        >
+                          B&amp;W 2-sided
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => applyToAllDocuments(idx)}
-                        className="ml-auto inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[#F26A1B]/35 bg-[#FCE8DA]/70 px-3 text-xs font-semibold text-[#D8580E] hover:bg-[#FCE8DA]"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#F26A1B]/35 bg-[#FCE8DA]/70 px-3 text-xs font-semibold text-[#D8580E] hover:bg-[#FCE8DA]"
                       >
                         <CopyCheck className="h-3.5 w-3.5" /> Apply to all
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
-                  {/* Settings Grid */}
+                  {/* 1-Tap Settings Grid */}
                   <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
                     <div>
-                      <label className="block text-xs font-medium text-[#786B5D]">
+                      <span className="block text-xs font-medium text-[#786B5D]">
                         Colour
-                      </label>
-                      <select
-                        value={doc.colourMode}
-                        onChange={(e) =>
-                          updateDoc(idx, { colourMode: e.target.value as ColourMode })
-                        }
-                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 text-sm"
-                      >
-                        <option value="BW">Black &amp; White</option>
-                        {services.colour !== false && (
-                          <option value="COLOUR">Colour</option>
+                      </span>
+                      <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] p-1">
+                        <button
+                          type="button"
+                          onClick={() => updateDoc(idx, { colourMode: 'BW' })}
+                          className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                            doc.colourMode === 'BW'
+                              ? 'bg-[#171412] text-[#FAF6EE] shadow-2xs'
+                              : 'text-[#4D443B] hover:text-[#171412]'
+                          }`}
+                        >
+                          B&amp;W
+                        </button>
+                        {services.colour !== false ? (
+                          <button
+                            type="button"
+                            onClick={() => updateDoc(idx, { colourMode: 'COLOUR' })}
+                            className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                              doc.colourMode === 'COLOUR'
+                                ? 'bg-[#F26A1B] text-[#FAF6EE] shadow-2xs'
+                                : 'text-[#4D443B] hover:text-[#171412]'
+                            }`}
+                          >
+                            Colour
+                          </button>
+                        ) : (
+                          <span className="flex min-h-[36px] items-center justify-center text-[11px] text-[#786B5D]">
+                            N/A
+                          </span>
                         )}
-                      </select>
+                      </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#786B5D]">
+                      <span className="block text-xs font-medium text-[#786B5D]">
                         Sides
-                      </label>
-                      <select
-                        value={doc.duplexMode}
-                        onChange={(e) =>
-                          updateDoc(idx, { duplexMode: e.target.value as DuplexMode })
-                        }
-                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 text-sm"
-                      >
-                        <option value="SINGLE_SIDED">Single-sided</option>
-                        <option value="DOUBLE_SIDED">Double-sided</option>
-                      </select>
+                      </span>
+                      <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] p-1">
+                        <button
+                          type="button"
+                          onClick={() => updateDoc(idx, { duplexMode: 'SINGLE_SIDED' })}
+                          className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                            doc.duplexMode === 'SINGLE_SIDED'
+                              ? 'bg-[#171412] text-[#FAF6EE] shadow-2xs'
+                              : 'text-[#4D443B] hover:text-[#171412]'
+                          }`}
+                        >
+                          1-Side
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateDoc(idx, { duplexMode: 'DOUBLE_SIDED' })}
+                          className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                            doc.duplexMode === 'DOUBLE_SIDED'
+                              ? 'bg-[#171412] text-[#FAF6EE] shadow-2xs'
+                              : 'text-[#4D443B] hover:text-[#171412]'
+                          }`}
+                        >
+                          2-Side
+                        </button>
+                      </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#786B5D]">
+                      <span className="block text-xs font-medium text-[#786B5D]">
                         Paper Size
-                      </label>
-                      <select
-                        value={doc.paperSize}
-                        onChange={(e) =>
-                          updateDoc(idx, { paperSize: e.target.value as PaperSize })
-                        }
-                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 text-sm"
-                      >
-                        <option value="A4">A4</option>
-                        {services.a3 !== false && <option value="A3">A3</option>}
-                      </select>
+                      </span>
+                      <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] p-1">
+                        <button
+                          type="button"
+                          onClick={() => updateDoc(idx, { paperSize: 'A4' })}
+                          className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                            doc.paperSize === 'A4'
+                              ? 'bg-[#171412] text-[#FAF6EE] shadow-2xs'
+                              : 'text-[#4D443B] hover:text-[#171412]'
+                          }`}
+                        >
+                          A4
+                        </button>
+                        {services.a3 !== false ? (
+                          <button
+                            type="button"
+                            onClick={() => updateDoc(idx, { paperSize: 'A3' })}
+                            className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                              doc.paperSize === 'A3'
+                                ? 'bg-[#171412] text-[#FAF6EE] shadow-2xs'
+                                : 'text-[#4D443B] hover:text-[#171412]'
+                            }`}
+                          >
+                            A3
+                          </button>
+                        ) : (
+                          <span className="flex min-h-[36px] items-center justify-center text-[11px] text-[#786B5D]">
+                            —
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#786B5D]">
+                      <span className="block text-xs font-medium text-[#786B5D]">
                         Orientation
-                      </label>
-                      <select
-                        value={doc.orientation}
-                        onChange={(e) =>
-                          updateDoc(idx, { orientation: e.target.value as Orientation })
-                        }
-                        className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] bg-[#FAF6EE] px-2.5 text-sm"
-                      >
-                        <option value="PORTRAIT">Portrait</option>
-                        <option value="LANDSCAPE">Landscape</option>
-                      </select>
+                      </span>
+                      <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-[#D9C3A5] bg-[#F3ECE0] p-1">
+                        <button
+                          type="button"
+                          onClick={() => updateDoc(idx, { orientation: 'PORTRAIT' })}
+                          className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                            doc.orientation === 'PORTRAIT'
+                              ? 'bg-[#171412] text-[#FAF6EE] shadow-2xs'
+                              : 'text-[#4D443B] hover:text-[#171412]'
+                          }`}
+                        >
+                          Portrait
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateDoc(idx, { orientation: 'LANDSCAPE' })}
+                          className={`min-h-[36px] rounded-lg text-xs font-semibold transition ${
+                            doc.orientation === 'LANDSCAPE'
+                              ? 'bg-[#171412] text-[#FAF6EE] shadow-2xs'
+                              : 'text-[#4D443B] hover:text-[#171412]'
+                          }`}
+                        >
+                          Landscape
+                        </button>
+                      </div>
                     </div>
 
                     <div>
@@ -1019,7 +1165,7 @@ export default function CustomerShopPage() {
                         placeholder="All (e.g. 1-5, 8)"
                         value={doc.pageRange}
                         onChange={(e) => updateDoc(idx, { pageRange: e.target.value })}
-                        className={`mt-1 min-h-[44px] w-full rounded-xl border px-2.5 text-sm ${
+                        className={`mt-1 min-h-[44px] w-full rounded-xl border px-2.5 text-base sm:text-sm ${
                           rangeError ? 'border-red-400 bg-red-50' : 'border-[#D9C3A5]'
                         }`}
                       />
@@ -1165,7 +1311,7 @@ export default function CustomerShopPage() {
                   value={customerReference}
                   onChange={(e) => setCustomerReference(e.target.value)}
                   placeholder="Required so the shopkeeper can call your name"
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-base sm:text-sm"
                 />
               </div>
               <div>
@@ -1177,7 +1323,7 @@ export default function CustomerShopPage() {
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="Used only for ready notifications if enabled"
-                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-base sm:text-sm"
                 />
               </div>
               <div>
@@ -1190,7 +1336,7 @@ export default function CustomerShopPage() {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. Staple top-left, spiral bind"
-                  className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-[#D9C3A5] px-3 py-2 text-base sm:text-sm"
                 />
               </div>
               <p className="text-xs text-[#786B5D]">{t.privacyLine}</p>
@@ -1201,7 +1347,7 @@ export default function CustomerShopPage() {
 
       {/* Sticky Bottom Bar */}
       {readyDocs.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#D9C3A5] bg-[#FAF6EE] px-4 py-3 shadow-lg">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#D9C3A5] bg-[#FAF6EE]/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg backdrop-blur-md">
           <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
             <div>
               <p className="text-xs text-[#786B5D]">{t.payAtCounter}</p>
