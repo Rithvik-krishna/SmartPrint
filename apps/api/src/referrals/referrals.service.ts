@@ -145,8 +145,6 @@ export class ReferralsService {
       throw new BadRequestException('You cannot refer yourself');
     }
 
-    const threshold = this.getThreshold();
-
     await this.prisma.$transaction(async (tx) => {
       const existing = await tx.referral.findUnique({
         where: { referredUserId },
@@ -156,13 +154,12 @@ export class ReferralsService {
         return;
       }
 
-      const now = new Date();
       await tx.referral.create({
         data: {
           referrerId,
           referredUserId,
-          status: 'QUALIFIED',
-          qualifiedAt: now,
+          status: 'PENDING',
+          qualifiedAt: null,
         },
       });
 
@@ -170,14 +167,49 @@ export class ReferralsService {
         where: { id: referredUserId },
         data: { referredByUserId: referrerId },
       });
+    });
+  }
+
+  /**
+   * Transitions a referred user's PENDING referral to QUALIFIED exactly once
+   * when they complete a paid subscription payment, and grants 1 free month
+   * to the referrer for every `threshold` paid referrals.
+   */
+  async qualifyReferralForPaidUser(paidUserId: string): Promise<void> {
+    const threshold = this.getThreshold();
+
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.referral.updateMany({
+        where: {
+          referredUserId: paidUserId,
+          status: 'PENDING',
+        },
+        data: {
+          status: 'QUALIFIED',
+          qualifiedAt: new Date(),
+        },
+      });
+
+      if (updated.count === 0) {
+        return;
+      }
+
+      const referral = await tx.referral.findUniqueOrThrow({
+        where: { referredUserId: paidUserId },
+        select: { referrerId: true },
+      });
+
+      if (referral.referrerId === paidUserId) {
+        return;
+      }
 
       const qualifiedCount = await tx.referral.count({
-        where: { referrerId, status: 'QUALIFIED' },
+        where: { referrerId: referral.referrerId, status: 'QUALIFIED' },
       });
 
       const expectedEarned = Math.floor(qualifiedCount / threshold);
       const referrer = await tx.user.findUniqueOrThrow({
-        where: { id: referrerId },
+        where: { id: referral.referrerId },
         select: { id: true, freeMonthsEarned: true, freeMonthsClaimed: true },
       });
 
@@ -185,12 +217,12 @@ export class ReferralsService {
         const newlyEarned = expectedEarned - referrer.freeMonthsEarned;
 
         await tx.user.update({
-          where: { id: referrerId },
+          where: { id: referral.referrerId },
           data: { freeMonthsEarned: expectedEarned },
         });
 
         const primaryShop = await tx.shop.findFirst({
-          where: { ownerId: referrerId },
+          where: { ownerId: referral.referrerId },
           orderBy: { createdAt: 'asc' },
           select: {
             id: true,
@@ -204,12 +236,12 @@ export class ReferralsService {
             tx,
             primaryShop,
             newlyEarned,
-            referrerId,
-            `Reached ${qualifiedCount} referrals (threshold ${threshold})`,
+            referral.referrerId,
+            `Reached ${qualifiedCount} paid referrals (threshold ${threshold})`,
           );
 
           await tx.user.update({
-            where: { id: referrerId },
+            where: { id: referral.referrerId },
             data: {
               freeMonthsClaimed: { increment: newlyEarned },
             },
@@ -311,7 +343,7 @@ export class ReferralsService {
     const referralCode = await this.ensureReferralCode(userId);
     const threshold = this.getThreshold();
 
-    const [user, qualifiedCount, referrals] = await Promise.all([
+    const [user, qualifiedCount, pendingCount, referrals] = await Promise.all([
       this.prisma.user.findUniqueOrThrow({
         where: { id: userId },
         select: {
@@ -321,6 +353,9 @@ export class ReferralsService {
       }),
       this.prisma.referral.count({
         where: { referrerId: userId, status: 'QUALIFIED' },
+      }),
+      this.prisma.referral.count({
+        where: { referrerId: userId, status: 'PENDING' },
       }),
       this.prisma.referral.findMany({
         where: { referrerId: userId },
@@ -351,6 +386,7 @@ export class ReferralsService {
       threshold,
       freeDaysPerReward: REFERRAL_FREE_SUBSCRIPTION_DAYS,
       qualifiedCount,
+      pendingCount,
       progressInCurrentCycle,
       referralsUntilNextReward,
       freeMonthsEarned: user.freeMonthsEarned,

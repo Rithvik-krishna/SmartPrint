@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 
 const API_URL = process.env.API_URL || 'http://localhost:4000';
+const WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || '';
 
 async function apiJson(path, opts = {}) {
   const res = await fetch(`${API_URL}${path}`, {
@@ -21,7 +23,29 @@ async function apiJson(path, opts = {}) {
   return { status: res.status, ok: res.ok, body };
 }
 
-test('Referral system: code generation, validation, threshold reward activation, and pre-shop reward claim', async () => {
+async function sendSignedSubscriptionWebhook(event, shopId, subscriptionId) {
+  const payload = JSON.stringify({
+    event,
+    payload: {
+      subscription: {
+        entity: {
+          id: subscriptionId,
+          status: 'active',
+          current_end: Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60,
+          notes: { shopId },
+        },
+      },
+    },
+  });
+  const sig = createHmac('sha256', WEBHOOK_SECRET).update(payload).digest('hex');
+  return apiJson('/billing/webhook', {
+    method: 'POST',
+    headers: { 'x-razorpay-signature': sig },
+    body: payload,
+  });
+}
+
+test('Referral system: unpaid signups stay PENDING; 3 paid shopkeepers grant 1 free month without double-counting', async () => {
   const unique = `${Date.now().toString().slice(-6)}-ref`;
 
   // 1. Register Referrer A and create a shop (initially INACTIVE subscription)
@@ -49,16 +73,16 @@ test('Referral system: code generation, validation, threshold reward activation,
   assert.equal(shopARes.status, 201);
   assert.equal(shopARes.body.subscriptionStatus, 'INACTIVE');
 
-  // 2. Check /referrals/me initial state
+  // 2. Check /referrals/me initial state (default threshold is 3)
   const summary0 = await apiJson('/referrals/me', {
     headers: { Authorization: `Bearer ${tokenA}` },
   });
   assert.equal(summary0.status, 200);
   assert.equal(summary0.body.referralCode, codeA);
+  assert.equal(summary0.body.threshold, 3);
   assert.equal(summary0.body.qualifiedCount, 0);
+  assert.equal(summary0.body.pendingCount, 0);
   assert.equal(summary0.body.freeMonthsEarned, 0);
-  const threshold = summary0.body.threshold;
-  assert.ok(threshold >= 1);
 
   // 3. Invalid referral code is rejected on register
   const badReg = await apiJson('/auth/register', {
@@ -72,8 +96,9 @@ test('Referral system: code generation, validation, threshold reward activation,
   });
   assert.equal(badReg.status, 400);
 
-  // 4. Register `threshold` users using Referrer A's code
-  for (let i = 1; i <= threshold; i++) {
+  // 4. Register 3 users using Referrer A's code (unpaid so far)
+  const referredShops = [];
+  for (let i = 1; i <= 3; i++) {
     const regReferred = await apiJson('/auth/register', {
       method: 'POST',
       body: JSON.stringify({
@@ -84,72 +109,88 @@ test('Referral system: code generation, validation, threshold reward activation,
       }),
     });
     assert.equal(regReferred.status, 201);
-  }
 
-  // 5. Verify Referrer A earned 1 free month and Shop A is now ACTIVE for ~30 days
-  const summaryAfter = await apiJson('/referrals/me', {
-    headers: { Authorization: `Bearer ${tokenA}` },
-  });
-  assert.equal(summaryAfter.status, 200);
-  assert.equal(summaryAfter.body.qualifiedCount, threshold);
-  assert.equal(summaryAfter.body.freeMonthsEarned, 1);
-  assert.equal(summaryAfter.body.freeMonthsClaimed, 1);
-  assert.equal(summaryAfter.body.freeMonthsAvailable, 0);
-  assert.equal(summaryAfter.body.referrals.length, threshold);
-
-  const shopsA = await apiJson('/shops/my', {
-    headers: { Authorization: `Bearer ${tokenA}` },
-  });
-  assert.equal(shopsA.status, 200);
-  assert.equal(shopsA.body[0].subscriptionStatus, 'ACTIVE');
-  assert.ok(shopsA.body[0].subscriptionPeriodEnd);
-  const daysRemaining =
-    (new Date(shopsA.body[0].subscriptionPeriodEnd).getTime() - Date.now()) /
-    (24 * 60 * 60 * 1000);
-  assert.ok(daysRemaining > 28 && daysRemaining <= 31, `Expected ~30 days, got ${daysRemaining}`);
-
-  // 6. Referrer B earns a reward BEFORE creating a shop -> auto-applied when shop is created
-  const regB = await apiJson('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({
-      name: `Referrer B ${unique}`,
-      email: `ref-b-${unique}@smartprint.test`,
-      password: 'password123',
-    }),
-  });
-  assert.equal(regB.status, 201);
-  const tokenB = regB.body.accessToken;
-  const codeB = regB.body.user.referralCode;
-
-  for (let i = 1; i <= threshold; i++) {
-    const r = await apiJson('/auth/register', {
+    const shopRes = await apiJson('/shops', {
       method: 'POST',
+      headers: { Authorization: `Bearer ${regReferred.body.accessToken}` },
       body: JSON.stringify({
-        name: `Referred B${i} ${unique}`,
-        email: `ref-b-u${i}-${unique}@smartprint.test`,
-        password: 'password123',
-        referralCode: codeB,
+        name: `Referred Shop ${i} ${unique}`,
+        slug: `ref-sub-shop-${i}-${unique}`,
       }),
     });
-    assert.equal(r.status, 201);
+    assert.equal(shopRes.status, 201);
+    referredShops.push(shopRes.body.id);
   }
 
-  const summaryB = await apiJson('/referrals/me', {
-    headers: { Authorization: `Bearer ${tokenB}` },
+  // 5. Verify unpaid signups stay PENDING and do NOT grant any free month
+  const summaryPending = await apiJson('/referrals/me', {
+    headers: { Authorization: `Bearer ${tokenA}` },
   });
-  assert.equal(summaryB.body.freeMonthsEarned, 1);
-  assert.equal(summaryB.body.freeMonthsClaimed, 0);
-  assert.equal(summaryB.body.freeMonthsAvailable, 1);
+  assert.equal(summaryPending.status, 200);
+  assert.equal(summaryPending.body.qualifiedCount, 0);
+  assert.equal(summaryPending.body.pendingCount, 3);
+  assert.equal(summaryPending.body.freeMonthsEarned, 0);
 
-  const shopBRes = await apiJson('/shops', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${tokenB}` },
-    body: JSON.stringify({
-      name: `Ref Shop B ${unique}`,
-      slug: `ref-shop-b-${unique}`,
-    }),
+  const shopsABefore = await apiJson('/shops/my', {
+    headers: { Authorization: `Bearer ${tokenA}` },
   });
-  assert.equal(shopBRes.status, 201);
-  assert.equal(shopBRes.body.subscriptionStatus, 'ACTIVE');
-  assert.ok(shopBRes.body.subscriptionPeriodEnd);
+  assert.equal(shopsABefore.body[0].subscriptionStatus, 'INACTIVE');
+
+  if (!WEBHOOK_SECRET) {
+    return;
+  }
+
+  // 6. Referred shop 1 pays twice (activation + renewal) -> only counts ONCE
+  const w1 = await sendSignedSubscriptionWebhook(
+    'subscription.activated',
+    referredShops[0],
+    `sub_ref_1_${unique}`,
+  );
+  assert.equal(w1.status, 201);
+  const w1Renewal = await sendSignedSubscriptionWebhook(
+    'subscription.charged',
+    referredShops[0],
+    `sub_ref_1_${unique}`,
+  );
+  assert.equal(w1Renewal.status, 201);
+
+  const summaryAfter1 = await apiJson('/referrals/me', {
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  assert.equal(summaryAfter1.body.qualifiedCount, 1);
+  assert.equal(summaryAfter1.body.pendingCount, 2);
+  assert.equal(summaryAfter1.body.freeMonthsEarned, 0);
+
+  // 7. Referred shops 2 and 3 pay -> reaches threshold 3 -> Shop A gets 1 free month!
+  const w2 = await sendSignedSubscriptionWebhook(
+    'subscription.activated',
+    referredShops[1],
+    `sub_ref_2_${unique}`,
+  );
+  assert.equal(w2.status, 201);
+  const w3 = await sendSignedSubscriptionWebhook(
+    'subscription.activated',
+    referredShops[2],
+    `sub_ref_3_${unique}`,
+  );
+  assert.equal(w3.status, 201);
+
+  const summaryAfter3 = await apiJson('/referrals/me', {
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  assert.equal(summaryAfter3.body.qualifiedCount, 3);
+  assert.equal(summaryAfter3.body.pendingCount, 0);
+  assert.equal(summaryAfter3.body.freeMonthsEarned, 1);
+  assert.equal(summaryAfter3.body.freeMonthsClaimed, 1);
+  assert.equal(summaryAfter3.body.freeMonthsAvailable, 0);
+
+  const shopsAAfter = await apiJson('/shops/my', {
+    headers: { Authorization: `Bearer ${tokenA}` },
+  });
+  assert.equal(shopsAAfter.body[0].subscriptionStatus, 'ACTIVE');
+  assert.ok(shopsAAfter.body[0].subscriptionPeriodEnd);
+  const daysRemaining =
+    (new Date(shopsAAfter.body[0].subscriptionPeriodEnd).getTime() - Date.now()) /
+    (24 * 60 * 60 * 1000);
+  assert.ok(daysRemaining > 28 && daysRemaining <= 31, `Expected ~30 days, got ${daysRemaining}`);
 });

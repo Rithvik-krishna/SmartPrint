@@ -413,7 +413,7 @@ model Referral {
   id             String         @id @default(cuid())
   referrerId     String         @map("referrer_id")
   referredUserId String         @unique @map("referred_user_id")
-  status         ReferralStatus @default(QUALIFIED)
+  status         ReferralStatus @default(PENDING)
   createdAt      DateTime       @default(now()) @map("created_at")
   qualifiedAt    DateTime?      @map("qualified_at")
 

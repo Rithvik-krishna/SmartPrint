@@ -8,6 +8,7 @@ import {
 import { createHmac, timingSafeEqual } from 'crypto';
 import { SubscriptionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ReferralsService } from '../referrals/referrals.service';
 
 const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
 const SUBSCRIPTION_AMOUNT_PAISE = 9900;
@@ -22,7 +23,10 @@ interface RazorpaySubscriptionResponse {
 
 @Injectable()
 export class BillingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly referralsService: ReferralsService,
+  ) {}
 
   private getRazorpayCredentials() {
     const keyId = process.env.RAZORPAY_KEY_ID?.trim();
@@ -218,6 +222,8 @@ export class BillingService {
       },
     });
 
+    await this.referralsService.qualifyReferralForPaidUser(shop.ownerId);
+
     return updated;
   }
 
@@ -329,6 +335,10 @@ export class BillingService {
           : {}),
       },
     });
+
+    if (nextStatus === 'ACTIVE') {
+      await this.referralsService.qualifyReferralForPaidUser(shop.ownerId);
+    }
 
     return { received: true, shopId: shop.id, subscriptionStatus: nextStatus };
   }

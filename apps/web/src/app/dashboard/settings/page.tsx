@@ -419,17 +419,25 @@ export default function ShopSettingsPage() {
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-slate-900">
-                    Refer {referral.threshold} Shopkeepers, Get 1 Month Free
+                    Refer {referral.threshold} Paid Shopkeepers, Get 1 Month Free
                   </h2>
                   <p className="text-xs text-slate-500">
                     Share your referral code or link. Every {referral.threshold} shopkeepers who
-                    sign up unlock {referral.freeDaysPerReward} days of free subscription!
+                    sign up and pay for a subscription unlock {referral.freeDaysPerReward} days of
+                    free subscription!
                   </p>
                 </div>
               </div>
-              <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
-                {referral.qualifiedCount} referred
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                  {referral.qualifiedCount} paid
+                </span>
+                {referral.pendingCount > 0 && (
+                  <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+                    {referral.pendingCount} pending payment
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Progress Bar */}
@@ -608,8 +616,14 @@ export default function ShopSettingsPage() {
                         <span className="text-slate-400">
                           {new Date(r.createdAt).toLocaleDateString()}
                         </span>
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                          {r.status}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            r.status === 'QUALIFIED'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {r.status === 'QUALIFIED' ? 'PAID' : 'PENDING PAYMENT'}
                         </span>
                       </div>
                     </li>

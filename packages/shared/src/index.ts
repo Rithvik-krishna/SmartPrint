@@ -404,7 +404,7 @@ export const STOREFRONT_I18N: Record<
   },
 };
 
-export const DEFAULT_REFERRAL_THRESHOLD = 5;
+export const DEFAULT_REFERRAL_THRESHOLD = 3;
 export const REFERRAL_FREE_SUBSCRIPTION_DAYS = 30;
 
 export type ReferralStatus = 'PENDING' | 'QUALIFIED';
@@ -423,6 +423,7 @@ export interface ReferralSummary {
   threshold: number;
   freeDaysPerReward: number;
   qualifiedCount: number;
+  pendingCount: number;
   progressInCurrentCycle: number;
   referralsUntilNextReward: number;
   freeMonthsEarned: number;
