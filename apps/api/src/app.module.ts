@@ -5,6 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import { ShopsModule } from './shops/shops.module';
 import { DocumentsModule } from './documents/documents.module';
 import { OrdersModule } from './orders/orders.module';
+import { BillingModule } from './billing/billing.module';
 
 @Controller('health')
 class HealthController {
@@ -22,6 +23,7 @@ class HealthController {
     ShopsModule,
     DocumentsModule,
     OrdersModule,
+    BillingModule,
   ],
   controllers: [HealthController],
 })

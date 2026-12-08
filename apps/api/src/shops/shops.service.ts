@@ -13,6 +13,10 @@ import {
   validateShopSlug,
 } from '@smartprint/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  isBillingEnforced,
+  isShopSubscriptionActive,
+} from '../billing/subscription.helper';
 
 @Injectable()
 export class ShopsService {
@@ -113,6 +117,8 @@ export class ShopsService {
         customerUpiEnabled: true,
         upiId: true,
         status: true,
+        subscriptionStatus: true,
+        subscriptionPeriodEnd: true,
       },
     });
 
@@ -136,6 +142,9 @@ export class ShopsService {
     );
     const estimatedWaitMinutes = estimateWaitMinutes(pagesAhead, shop.secondsPerPage);
 
+    const subscriptionActive =
+      !isBillingEnforced() || isShopSubscriptionActive(shop);
+
     return {
       id: shop.id,
       name: shop.name,
@@ -155,6 +164,7 @@ export class ShopsService {
       pagesAhead,
       estimatedWaitMinutes,
       status: shop.status,
+      subscriptionActive,
     };
   }
 

@@ -11,6 +11,7 @@ import * as path from 'path';
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import { PDFDocument } from 'pdf-lib';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertShopSubscriptionActive } from '../billing/subscription.helper';
 
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -75,6 +76,7 @@ export class DocumentsService implements OnModuleInit {
     if (!shop || shop.status !== 'ACTIVE') {
       throw new NotFoundException('Shop not found or inactive');
     }
+    assertShopSubscriptionActive(shop);
 
     let pageCount = 1;
     if (file.mimetype === 'application/pdf') {

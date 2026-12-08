@@ -42,6 +42,7 @@ import {
   WAIT_TIME_THRESHOLDS,
 } from '@smartprint/shared';
 import { API_URL, apiFetch, getAuthToken, getCached, setAuthToken, updateShopInCache } from '@/lib/api';
+import { startShopSubscriptionCheckout } from '@/lib/razorpay';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -59,6 +60,8 @@ interface Shop {
   isPaused?: boolean;
   pauseMessage?: string | null;
   pricingConfig?: ShopPricingConfig;
+  subscriptionStatus?: 'INACTIVE' | 'PENDING' | 'ACTIVE' | 'PAST_DUE' | 'CANCELLED';
+  subscriptionPeriodEnd?: string | null;
 }
 
 interface OrderDoc {
@@ -256,6 +259,10 @@ export default function DashboardPage() {
 
   // D1: Onboarding checklist dismiss
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+
+  // Razorpay ₹99/month subscription state
+  const [billingLoading, setBillingLoading] = useState(false);
+  const [billingError, setBillingError] = useState<string | null>(null);
 
   // 10-second Undo toast
   const [undoToast, setUndoToast] = useState<{
@@ -898,6 +905,27 @@ export default function DashboardPage() {
       : undefined;
 
   const isShopOwner = Boolean(activeShop && currentUserId === activeShop.ownerId);
+  const isSubscriptionActive =
+    !activeShop ||
+    (activeShop.subscriptionStatus === 'ACTIVE' &&
+      (!activeShop.subscriptionPeriodEnd ||
+        new Date(activeShop.subscriptionPeriodEnd).getTime() > Date.now()));
+  const handleActivateSubscription = async () => {
+    if (!activeShop) return;
+    setBillingError(null);
+    setBillingLoading(true);
+    try {
+      const updated = await startShopSubscriptionCheckout<Shop>(activeShop.id);
+      setActiveShop(updated);
+      setShops((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    } catch (err) {
+      setBillingError(
+        err instanceof Error ? err.message : 'Subscription checkout failed',
+      );
+    } finally {
+      setBillingLoading(false);
+    }
+  };
   const emptyState = EMPTY_STATE_BY_VIEW[queueView];
 
   // D1: Onboarding checklist progress
@@ -973,8 +1001,9 @@ export default function DashboardPage() {
               <>
                 <button
                   type="button"
+                  disabled={!isSubscriptionActive}
                   onClick={handleToggleShopOpen}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-50 ${
                     activeShop.isOpen !== false
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       : 'bg-red-50 text-red-700 border border-red-200'
@@ -984,8 +1013,9 @@ export default function DashboardPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={!isSubscriptionActive}
                   onClick={handleToggleShopPause}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold border ${
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold border disabled:opacity-50 ${
                     activeShop.isPaused
                       ? 'bg-amber-100 text-amber-900 border-amber-300'
                       : 'bg-white text-slate-600 border-slate-300'
@@ -995,8 +1025,9 @@ export default function DashboardPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={!isSubscriptionActive}
                   onClick={() => setShowWalkIn(true)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
                   <Plus className="h-3.5 w-3.5" /> New walk-in order
                 </button>
@@ -1070,6 +1101,44 @@ export default function DashboardPage() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-5 space-y-5">
+        {/* Razorpay ₹99/month Subscription Paywall */}
+        {activeShop && !isSubscriptionActive && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-base font-bold text-amber-950">
+                  Activate {activeShop.name} — ₹99/month
+                </p>
+                <p className="mt-1 text-sm text-amber-900">
+                  Your shop subscription is{' '}
+                  <strong>{activeShop.subscriptionStatus || 'INACTIVE'}</strong>.
+                  Customer QR orders and dashboard actions are locked until you
+                  activate the ₹99/month plan via Razorpay.
+                </p>
+                {billingError && (
+                  <p className="mt-2 text-xs font-medium text-red-700">
+                    {billingError}
+                  </p>
+                )}
+              </div>
+              {isShopOwner ? (
+                <button
+                  type="button"
+                  disabled={billingLoading}
+                  onClick={handleActivateSubscription}
+                  className="min-h-[44px] rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  {billingLoading ? 'Opening Razorpay...' : 'Pay ₹99/month & Activate'}
+                </button>
+              ) : (
+                <span className="rounded-lg bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900">
+                  Ask the shop owner to activate billing
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* D1: First-login Onboarding Checklist */}
         {activeShop && !onboardingDismissed && onboardingDoneCount < onboardingSteps.length && (
           <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4">

@@ -51,6 +51,7 @@ interface PublicShop {
   isOpen: boolean;
   isPaused: boolean;
   pauseMessage?: string | null;
+  subscriptionActive?: boolean;
   pagesAhead: number;
   estimatedWaitMinutes: number;
 }
@@ -241,7 +242,9 @@ export default function CustomerShopPage() {
     a3: true,
   };
   const t = STOREFRONT_I18N[locale];
-  const shopBlocked = shop ? !shop.isOpen || shop.isPaused : false;
+  const shopBlocked = shop
+    ? !shop.isOpen || shop.isPaused || shop.subscriptionActive === false
+    : false;
 
   const getSavedDefaults = (): Pick<
     UploadedDocItem,
@@ -573,17 +576,19 @@ export default function CustomerShopPage() {
 
   const statusLabel = !shop.isOpen
     ? 'Closed'
-    : shop.isPaused
+    : shop.subscriptionActive === false
       ? 'Paused'
-      : shop.estimatedWaitMinutes >= 10
-        ? `Busy • ~${shop.estimatedWaitMinutes} min wait`
-        : shop.estimatedWaitMinutes > 0
-          ? `Open • ~${shop.estimatedWaitMinutes} min wait`
-          : 'Open • Ready now';
+      : shop.isPaused
+        ? 'Paused'
+        : shop.estimatedWaitMinutes >= 10
+          ? `Busy • ~${shop.estimatedWaitMinutes} min wait`
+          : shop.estimatedWaitMinutes > 0
+            ? `Open • ~${shop.estimatedWaitMinutes} min wait`
+            : 'Open • Ready now';
 
   const statusColor = !shop.isOpen
     ? 'bg-red-100 text-red-800'
-    : shop.isPaused
+    : shop.isPaused || shop.subscriptionActive === false
       ? 'bg-amber-100 text-amber-800'
       : shop.estimatedWaitMinutes >= 10
         ? 'bg-amber-50 text-amber-800'
@@ -696,7 +701,11 @@ export default function CustomerShopPage() {
         {shopBlocked && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             <p className="font-semibold">
-              {!shop.isOpen ? t.closedBanner : shop.pauseMessage || t.pausedBanner}
+              {!shop.isOpen
+                ? t.closedBanner
+                : shop.subscriptionActive === false
+                  ? 'This shop is temporarily unavailable (subscription inactive).'
+                  : shop.pauseMessage || t.pausedBanner}
             </p>
           </div>
         )}

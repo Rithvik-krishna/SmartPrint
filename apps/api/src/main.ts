@@ -12,7 +12,7 @@ async function bootstrap() {
     throw new Error('DOCUMENT_SIGNING_SECRET env variable is required and must be at least 32 characters long.');
   }
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   const allowedOrigins = Array.from(
     new Set(

@@ -28,6 +28,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { assertShopSubscriptionActive } from '../billing/subscription.helper';
 
 export interface OrderDocumentItemInput extends PrintSettingsInput {
   documentId: string;
@@ -103,6 +104,7 @@ export class OrdersService {
     if (!shop || shop.status !== 'ACTIVE') {
       throw new NotFoundException('Shop not found or inactive');
     }
+    assertShopSubscriptionActive(shop);
 
     if (!isWalkIn) {
       if (!shop.isOpen) {
@@ -668,7 +670,7 @@ export class OrdersService {
       throw new NotFoundException('Order not found');
     }
 
-    await this.assertShopAccess(order.shopId, userId);
+    await this.assertShopAccess(order.shopId, userId, true);
 
     if (!isValidOrderTransition(order.orderStatus, status)) {
       throw new BadRequestException(
@@ -754,7 +756,7 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException('Order not found');
     }
-    await this.assertShopAccess(order.shopId, userId);
+    await this.assertShopAccess(order.shopId, userId, true);
 
     const activeStatuses = [...ACTIVE_QUEUE_STATUSES] as OrderStatus[];
     const activeOrders = await this.prisma.order.findMany({
@@ -825,7 +827,7 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException('Order not found');
     }
-    await this.assertShopAccess(order.shopId, userId);
+    await this.assertShopAccess(order.shopId, userId, true);
 
     await this.prisma.activityLog.create({
       data: {
@@ -854,7 +856,7 @@ export class OrdersService {
       throw new NotFoundException('Order not found');
     }
 
-    await this.assertShopAccess(order.shopId, userId);
+    await this.assertShopAccess(order.shopId, userId, true);
 
     if (
       ['COLLECTED', 'COMPLETED', 'CANCELLED'].includes(order.orderStatus) &&
@@ -935,7 +937,7 @@ export class OrdersService {
       throw new NotFoundException('Order not found');
     }
 
-    const shop = await this.assertShopAccess(order.shopId, userId);
+    const shop = await this.assertShopAccess(order.shopId, userId, true);
     const isOwner =
       shop.ownerId === userId ||
       shop.staff.some((s) => s.userId === userId && s.role === 'OWNER');
@@ -1023,7 +1025,7 @@ export class OrdersService {
       throw new NotFoundException('Order not found');
     }
 
-    await this.assertShopAccess(order.shopId, userId);
+    await this.assertShopAccess(order.shopId, userId, true);
 
     const alreadyPaidPaise = order.payments.reduce((sum, p) => sum + p.amountPaise, 0);
     const newTotalPaidPaise = alreadyPaidPaise + amountPaise;
@@ -1097,7 +1099,7 @@ export class OrdersService {
       }[];
     },
   ) {
-    await this.assertShopAccess(data.shopId, userId);
+    await this.assertShopAccess(data.shopId, userId, true);
     const created = await this.createOrder(
       {
         shopId: data.shopId,
@@ -1141,7 +1143,7 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException('Order not found');
     }
-    await this.assertShopAccess(order.shopId, userId);
+    await this.assertShopAccess(order.shopId, userId, true);
 
     const doc = order.documents.find((d) => d.id === data.documentId);
     if (!doc) {
@@ -1215,7 +1217,7 @@ export class OrdersService {
     if (!order) {
       throw new NotFoundException('Order not found');
     }
-    await this.assertShopAccess(order.shopId, userId);
+    await this.assertShopAccess(order.shopId, userId, true);
 
     const alreadyPaidPaise = order.payments.reduce((sum, p) => sum + p.amountPaise, 0);
     if (data.amountPaise > alreadyPaidPaise) {
@@ -1410,7 +1412,11 @@ export class OrdersService {
     return [header, ...rows].join('\n');
   }
 
-  private async assertShopAccess(shopId: string, userId: string) {
+  private async assertShopAccess(
+    shopId: string,
+    userId: string,
+    requireActiveSubscription = false,
+  ) {
     const shop = await this.prisma.shop.findUnique({
       where: { id: shopId },
       include: { staff: { where: { userId } } },
@@ -1420,6 +1426,9 @@ export class OrdersService {
     }
     if (shop.ownerId !== userId && shop.staff.length === 0) {
       throw new ForbiddenException('You do not have access to this shop');
+    }
+    if (requireActiveSubscription) {
+      assertShopSubscriptionActive(shop);
     }
     return shop;
   }

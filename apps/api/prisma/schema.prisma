@@ -100,6 +100,14 @@ enum CollectionStatus {
   COLLECTED
 }
 
+enum SubscriptionStatus {
+  INACTIVE
+  PENDING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -138,6 +146,10 @@ model Shop {
   addonsConfig      Json?      @map("addons_config")
   status            ShopStatus @default(ACTIVE)
   lastTicketNumber  Int        @default(0) @map("last_ticket_number")
+  subscriptionStatus     SubscriptionStatus @default(INACTIVE) @map("subscription_status")
+  razorpaySubscriptionId String?            @unique @map("razorpay_subscription_id")
+  razorpayCustomerId     String?            @map("razorpay_customer_id")
+  subscriptionPeriodEnd  DateTime?          @map("subscription_period_end")
   createdAt         DateTime   @default(now()) @map("created_at")
   updatedAt         DateTime   @updatedAt @map("updated_at")
 
