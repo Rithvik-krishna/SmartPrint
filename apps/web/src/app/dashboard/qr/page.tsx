@@ -4,8 +4,9 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { jsPDF } from 'jspdf';
+import QRCode from 'qrcode';
 import { ArrowLeft, Copy, Check, Download, FileText, Share2 } from 'lucide-react';
-import { apiFetch, getAuthToken, getCached } from '@/lib/api';
+import { apiFetch, getAuthToken, getCached, setCached } from '@/lib/api';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
@@ -29,6 +30,17 @@ export default function ShopQrPage() {
       return;
     }
 
+    const buildLocalQr = async (s: Shop) => {
+      const storefrontUrl = `${window.location.origin}/shop/${s.slug}`;
+      const qrDataUrl = await QRCode.toDataURL(storefrontUrl, {
+        width: 512,
+        margin: 2,
+      });
+      const data = { storefrontUrl, qrDataUrl };
+      setCached(`/shops/${s.id}/qrcode`, data);
+      setQrData(data);
+    };
+
     const activeId = localStorage.getItem('smartprint_active_shop_id');
     const cachedShops = getCached<Shop[]>('/shops/my');
     const cachedChosen =
@@ -41,35 +53,32 @@ export default function ShopQrPage() {
         )
       : null;
 
-    if (cachedChosen && cachedQr) {
+    if (cachedChosen) {
       setShop(cachedChosen);
-      setQrData(cachedQr);
+      if (cachedQr) {
+        setQrData(cachedQr);
+      } else {
+        void buildLocalQr(cachedChosen);
+      }
     }
 
-    const qrPrefetch = activeId
-      ? apiFetch<{ storefrontUrl: string; qrDataUrl: string }>(
-          `/shops/${activeId}/qrcode`,
-        ).catch(() => null)
-      : Promise.resolve(null);
-
-    Promise.all([apiFetch<Shop[]>('/shops/my'), qrPrefetch])
-      .then(async ([shops, prefetchedQr]) => {
+    apiFetch<Shop[]>('/shops/my')
+      .then(async (shops) => {
         if (shops.length === 0) {
           router.push('/dashboard');
           return;
         }
         const chosen = shops.find((s) => s.id === activeId) || shops[0];
         setShop(chosen);
-        if (chosen.id === activeId && prefetchedQr) {
-          setQrData(prefetchedQr);
-        } else {
-          const qr = await apiFetch<{ storefrontUrl: string; qrDataUrl: string }>(
-            `/shops/${chosen.id}/qrcode`,
-          );
-          setQrData(qr);
+        if (!cachedQr || chosen.id !== cachedChosen?.id || chosen.slug !== cachedChosen?.slug) {
+          await buildLocalQr(chosen);
         }
       })
-      .catch(() => router.push('/dashboard'));
+      .catch(() => {
+        if (!cachedChosen) {
+          router.push('/dashboard');
+        }
+      });
   }, [router]);
 
   const loadImage = (src: string) =>

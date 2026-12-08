@@ -108,15 +108,28 @@ enum SubscriptionStatus {
   CANCELLED
 }
 
-model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  phone        String?
-  passwordHash String   @map("password_hash")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+enum ReferralStatus {
+  PENDING
+  QUALIFIED
+}
 
+model User {
+  id                String   @id @default(cuid())
+  name              String
+  email             String   @unique
+  phone             String?
+  passwordHash      String   @map("password_hash")
+  referralCode      String?  @unique @map("referral_code")
+  referredByUserId  String?  @map("referred_by_user_id")
+  freeMonthsEarned  Int      @default(0) @map("free_months_earned")
+  freeMonthsClaimed Int      @default(0) @map("free_months_claimed")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  referredBy       User?             @relation("UserReferrer", fields: [referredByUserId], references: [id])
+  referredUsers    User[]            @relation("UserReferrer")
+  referralsMade    Referral[]        @relation("Referrer")
+  referralRecord   Referral?         @relation("ReferredUser")
   ownedShops       Shop[]            @relation("ShopOwner")
   staffRoles       ShopStaff[]
   payments         Payment[]         @relation("RecordedPayments")
@@ -394,4 +407,19 @@ model ActivityLog {
 
   @@index([shopId, createdAt])
   @@map("activity_logs")
+}
+
+model Referral {
+  id             String         @id @default(cuid())
+  referrerId     String         @map("referrer_id")
+  referredUserId String         @unique @map("referred_user_id")
+  status         ReferralStatus @default(QUALIFIED)
+  createdAt      DateTime       @default(now()) @map("created_at")
+  qualifiedAt    DateTime?      @map("qualified_at")
+
+  referrer     User @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  referredUser User @relation("ReferredUser", fields: [referredUserId], references: [id], onDelete: Cascade)
+
+  @@index([referrerId, createdAt])
+  @@map("referrals")
 }

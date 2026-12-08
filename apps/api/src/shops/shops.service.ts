@@ -13,6 +13,7 @@ import {
   validateShopSlug,
 } from '@smartprint/shared';
 import { PrismaService } from '../prisma/prisma.service';
+import { ReferralsService } from '../referrals/referrals.service';
 import {
   isBillingEnforced,
   isShopSubscriptionActive,
@@ -20,7 +21,10 @@ import {
 
 @Injectable()
 export class ShopsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly referralsService: ReferralsService,
+  ) {}
 
   async createShop(
     ownerId: string,
@@ -85,7 +89,12 @@ export class ShopsService {
       },
     });
 
-    return shop;
+    const rewardedShop = await this.referralsService.applyUnclaimedRewardsIfAny(
+      ownerId,
+      shop.id,
+    );
+
+    return rewardedShop || shop;
   }
 
   async getMyShops(userId: string) {

@@ -403,3 +403,30 @@ export const STOREFRONT_I18N: Record<
     pausedBanner: 'ಹೊಸ ಆರ್ಡರ್‌ಗಳನ್ನು ತಾತ್ಕಾಲಿಕವಾಗಿ ನಿಲ್ಲಿಸಲಾಗಿದೆ.',
   },
 };
+
+export const DEFAULT_REFERRAL_THRESHOLD = 5;
+export const REFERRAL_FREE_SUBSCRIPTION_DAYS = 30;
+
+export type ReferralStatus = 'PENDING' | 'QUALIFIED';
+
+export interface ReferralEntry {
+  id: string;
+  referredName: string;
+  status: ReferralStatus;
+  createdAt: string;
+  qualifiedAt: string | null;
+}
+
+export interface ReferralSummary {
+  referralCode: string;
+  referralLink: string;
+  threshold: number;
+  freeDaysPerReward: number;
+  qualifiedCount: number;
+  progressInCurrentCycle: number;
+  referralsUntilNextReward: number;
+  freeMonthsEarned: number;
+  freeMonthsClaimed: number;
+  freeMonthsAvailable: number;
+  referrals: ReferralEntry[];
+}

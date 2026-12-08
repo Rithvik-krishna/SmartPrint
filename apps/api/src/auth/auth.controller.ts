@@ -28,6 +28,10 @@ class RegisterDto {
   @IsString()
   @MinLength(6)
   password!: string;
+
+  @IsOptional()
+  @IsString()
+  referralCode?: string;
 }
 
 class LoginDto {
@@ -87,9 +91,9 @@ export class AuthController {
   }
 
   @Get('google')
-  googleAuth(@Res() res: Response) {
+  googleAuth(@Query('ref') ref: string | undefined, @Res() res: Response) {
     try {
-      const url = this.authService.getGoogleAuthUrl();
+      const url = this.authService.getGoogleAuthUrl(ref);
       return res.redirect(url);
     } catch (err) {
       const webBaseUrl = this.authService.getWebBaseUrl();

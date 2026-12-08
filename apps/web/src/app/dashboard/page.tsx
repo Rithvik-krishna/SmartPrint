@@ -41,7 +41,7 @@ import {
   validateShopSlug,
   WAIT_TIME_THRESHOLDS,
 } from '@smartprint/shared';
-import { API_URL, apiFetch, getAuthToken, getCached, setAuthToken, updateShopInCache } from '@/lib/api';
+import { API_URL, apiFetch, getAuthToken, getCached, prefetchApi, setAuthToken, updateShopInCache } from '@/lib/api';
 import { startShopSubscriptionCheckout } from '@/lib/razorpay';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -412,6 +412,15 @@ export default function DashboardPage() {
   }, [router]);
 
   const activeShopId = activeShop?.id;
+  useEffect(() => {
+    if (!activeShopId) return;
+    const timer = setTimeout(() => {
+      prefetchApi(`/orders/shop/${activeShopId}/summary`);
+      prefetchApi(`/shops/${activeShopId}/staff`);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [activeShopId]);
+
   useEffect(() => {
     if (!activeShopId) return;
     const socket = io(API_URL, {
@@ -1033,6 +1042,8 @@ export default function DashboardPage() {
                 </button>
                 <Link
                   href="/dashboard/summary"
+                  onMouseEnter={() => prefetchApi(`/orders/shop/${activeShop.id}/summary`)}
+                  onFocus={() => prefetchApi(`/orders/shop/${activeShop.id}/summary`)}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   <BarChart3 className="h-3.5 w-3.5" /> Summary
@@ -1051,6 +1062,8 @@ export default function DashboardPage() {
                 </Link>
                 <Link
                   href="/dashboard/settings"
+                  onMouseEnter={() => prefetchApi(`/shops/${activeShop.id}/staff`)}
+                  onFocus={() => prefetchApi(`/shops/${activeShop.id}/staff`)}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
                   <Settings className="h-3.5 w-3.5" /> Settings
@@ -1113,7 +1126,13 @@ export default function DashboardPage() {
                   Your shop subscription is{' '}
                   <strong>{activeShop.subscriptionStatus || 'INACTIVE'}</strong>.
                   Customer QR orders and dashboard actions are locked until you
-                  activate the ₹99/month plan via Razorpay.
+                  activate the ₹99/month plan via Razorpay.{' '}
+                  <Link
+                    href="/dashboard/settings#referrals"
+                    className="font-semibold underline hover:text-amber-950"
+                  >
+                    Or refer shopkeepers to earn 1 month free →
+                  </Link>
                 </p>
                 {billingError && (
                   <p className="mt-2 text-xs font-medium text-red-700">

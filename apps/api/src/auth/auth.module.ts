@@ -4,10 +4,12 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { LoginRateLimitGuard } from './login-rate-limit.guard';
+import { ReferralsModule } from '../referrals/referrals.module';
 
 @Global()
 @Module({
   imports: [
+    ReferralsModule,
     JwtModule.registerAsync({
       useFactory: () => {
         const secret = process.env.JWT_SECRET;

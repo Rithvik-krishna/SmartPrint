@@ -130,3 +130,11 @@ export async function apiFetch<T>(
 
   return run();
 }
+
+export function prefetchApi(path: string): void {
+  if (typeof window === 'undefined' || !getAuthToken()) return;
+  if (memoryCache.has(path) || inflightGets.has(path)) return;
+  void apiFetch(path).catch(() => {
+    // Best-effort background prefetch
+  });
+}

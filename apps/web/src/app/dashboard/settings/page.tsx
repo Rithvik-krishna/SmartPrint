@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { validateShopSlug } from '@smartprint/shared';
-import { ArrowLeft, CheckCircle2, UserPlus } from 'lucide-react';
+import { ReferralSummary, validateShopSlug } from '@smartprint/shared';
+import { ArrowLeft, Check, CheckCircle2, Copy, Gift, UserPlus } from 'lucide-react';
 import { apiFetch, getAuthToken, getCached, updateShopInCache } from '@/lib/api';
 import { startShopSubscriptionCheckout } from '@/lib/razorpay';
 
@@ -53,6 +53,10 @@ export default function ShopSettingsPage() {
   const [staffRole, setStaffRole] = useState<'OPERATOR' | 'OWNER'>('OPERATOR');
   const [billingLoading, setBillingLoading] = useState(false);
   const [billingError, setBillingError] = useState<string | null>(null);
+  const [referral, setReferral] = useState<ReferralSummary | null>(null);
+  const [copiedField, setCopiedField] = useState<'code' | 'link' | null>(null);
+  const [claimLoading, setClaimLoading] = useState(false);
+  const [claimMessage, setClaimMessage] = useState<string | null>(null);
 
   useIsomorphicLayoutEffect(() => {
     if (!getAuthToken()) {
@@ -90,9 +94,15 @@ export default function ShopSettingsPage() {
       ? apiFetch<StaffMember[]>(`/shops/${activeId}/staff`).catch(() => null)
       : Promise.resolve(null);
 
-    Promise.all([apiFetch<Shop[]>('/shops/my'), staffPrefetch]).then(
-      async ([shops, prefetchedStaff]) => {
-        if (shops.length === 0) {
+    Promise.all([
+      apiFetch<Shop[]>('/shops/my'),
+      staffPrefetch,
+      apiFetch<ReferralSummary>('/referrals/me').catch(() => null),
+    ]).then(async ([shops, prefetchedStaff, referralSummary]) => {
+      if (referralSummary) {
+        setReferral(referralSummary);
+      }
+      if (shops.length === 0) {
           router.push('/dashboard');
           return;
         }
@@ -395,6 +405,212 @@ export default function ShopSettingsPage() {
             )}
           </div>
         </div>
+
+        {/* Refer & Earn Free Subscription */}
+        {referral && (
+          <div
+            id="referrals"
+            className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-sm space-y-4"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                  <Gift className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Refer {referral.threshold} Shopkeepers, Get 1 Month Free
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Share your referral code or link. Every {referral.threshold} shopkeepers who
+                    sign up unlock {referral.freeDaysPerReward} days of free subscription!
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                {referral.qualifiedCount} referred
+              </span>
+            </div>
+
+            {/* Progress Bar */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-600">
+                <span>
+                  Progress to next free month:{' '}
+                  <strong>
+                    {referral.progressInCurrentCycle} / {referral.threshold}
+                  </strong>
+                </span>
+                <span>
+                  {referral.referralsUntilNextReward} more to go
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-indigo-600 transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.round((referral.progressInCurrentCycle / referral.threshold) * 100),
+                    )}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Code & Link */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  Your Referral Code
+                </p>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <code className="text-sm font-bold tracking-wider text-slate-900">
+                    {referral.referralCode}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(referral.referralCode);
+                      setCopiedField('code');
+                      setTimeout(() => setCopiedField(null), 2000);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    {copiedField === 'code' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                  Shareable Referral Link
+                </p>
+                <div className="mt-1 flex items-center justify-between gap-2">
+                  <span className="truncate text-xs text-slate-700">
+                    {referral.referralLink}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(referral.referralLink);
+                      setCopiedField('link');
+                      setTimeout(() => setCopiedField(null), 2000);
+                    }}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    {copiedField === 'link' ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" /> Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Reward summary & manual claim if available */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3 text-xs text-slate-700">
+              <div className="flex flex-wrap gap-4">
+                <span>
+                  Free months earned: <strong>{referral.freeMonthsEarned}</strong>
+                </span>
+                <span>
+                  Applied: <strong>{referral.freeMonthsClaimed}</strong>
+                </span>
+                {referral.freeMonthsAvailable > 0 && (
+                  <span className="font-semibold text-emerald-700">
+                    Available to claim: {referral.freeMonthsAvailable}
+                  </span>
+                )}
+              </div>
+              {referral.freeMonthsAvailable > 0 && (
+                <button
+                  type="button"
+                  disabled={claimLoading}
+                  onClick={async () => {
+                    setClaimLoading(true);
+                    setClaimMessage(null);
+                    try {
+                      const res = await apiFetch<{
+                        shop: Shop;
+                        freeMonthsAvailable: number;
+                      }>('/referrals/claim', {
+                        method: 'POST',
+                        body: JSON.stringify({ shopId: shop.id }),
+                      });
+                      updateShopInCache(res.shop);
+                      setShop(res.shop);
+                      setReferral((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              freeMonthsClaimed: prev.freeMonthsClaimed + 1,
+                              freeMonthsAvailable: res.freeMonthsAvailable,
+                            }
+                          : prev,
+                      );
+                      setClaimMessage('1 free month applied to this shop!');
+                    } catch (err) {
+                      setClaimMessage(
+                        err instanceof Error ? err.message : 'Failed to claim reward',
+                      );
+                    } finally {
+                      setClaimLoading(false);
+                    }
+                  }}
+                  className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  {claimLoading ? 'Applying...' : 'Apply 1 Free Month to This Shop'}
+                </button>
+              )}
+            </div>
+
+            {claimMessage && (
+              <p className="text-xs font-medium text-emerald-700">{claimMessage}</p>
+            )}
+
+            {referral.referrals.length > 0 && (
+              <div className="border-t border-slate-100 pt-3">
+                <p className="mb-2 text-xs font-semibold text-slate-700">
+                  Recent Referrals
+                </p>
+                <ul className="divide-y divide-slate-100 text-xs">
+                  {referral.referrals.map((r) => (
+                    <li
+                      key={r.id}
+                      className="flex items-center justify-between py-2"
+                    >
+                      <span className="font-medium text-slate-800">
+                        {r.referredName}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-400">
+                          {new Date(r.createdAt).toLocaleDateString()}
+                        </span>
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          {r.status}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Staff Management */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">

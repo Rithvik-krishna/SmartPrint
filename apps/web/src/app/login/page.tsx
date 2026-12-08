@@ -13,11 +13,16 @@ function LoginForm() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (searchParams.get('mode') === 'register') {
+    const refParam = searchParams.get('ref');
+    if (refParam) {
+      setMode('register');
+      setReferralCode(refParam.trim().toUpperCase());
+    } else if (searchParams.get('mode') === 'register') {
       setMode('register');
     }
     const oauthError = searchParams.get('error');
@@ -46,7 +51,13 @@ function LoginForm() {
       const payload =
         mode === 'login'
           ? { email, password }
-          : { name, email, phone: phone || undefined, password };
+          : {
+              name,
+              email,
+              phone: phone || undefined,
+              password,
+              referralCode: referralCode.trim() || undefined,
+            };
 
       const res = await apiFetch<{ accessToken: string }>(endpoint, {
         method: 'POST',
@@ -139,6 +150,21 @@ function LoginForm() {
             />
           </div>
 
+          {mode === 'register' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-600">
+                Referral Code (Optional)
+              </label>
+              <input
+                type="text"
+                value={referralCode}
+                onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
+                placeholder="e.g. SP1A2B3C"
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase"
+              />
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading}
@@ -161,7 +187,11 @@ function LoginForm() {
         <button
           type="button"
           onClick={() => {
-            window.location.href = `${API_URL}/auth/google`;
+            const refQuery =
+              mode === 'register' && referralCode.trim()
+                ? `?ref=${encodeURIComponent(referralCode.trim().toUpperCase())}`
+                : '';
+            window.location.href = `${API_URL}/auth/google${refQuery}`;
           }}
           className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
         >

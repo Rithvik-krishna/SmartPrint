@@ -6,6 +6,8 @@ import { ShopsModule } from './shops/shops.module';
 import { DocumentsModule } from './documents/documents.module';
 import { OrdersModule } from './orders/orders.module';
 import { BillingModule } from './billing/billing.module';
+import { RazorpayModule } from './payments/razorpay.module';
+import { ReferralsModule } from './referrals/referrals.module';
 
 @Controller('health')
 class HealthController {
@@ -24,6 +26,8 @@ class HealthController {
     DocumentsModule,
     OrdersModule,
     BillingModule,
+    RazorpayModule,
+    ReferralsModule,
   ],
   controllers: [HealthController],
 })

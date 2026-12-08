@@ -8,6 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
+import { ReferralsService } from '../referrals/referrals.service';
 
 interface GoogleUserInfo {
   email?: string;
@@ -20,6 +21,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly referralsService: ReferralsService,
   ) {}
 
   getWebBaseUrl(): string {
@@ -55,10 +57,14 @@ export class AuthService {
     return { clientId, clientSecret, redirectUri };
   }
 
-  getGoogleAuthUrl(): string {
+  getGoogleAuthUrl(referralCode?: string): string {
     const { clientId, redirectUri } = this.getGoogleConfig();
     const state = this.jwtService.sign(
-      { purpose: 'google-oauth', nonce: randomBytes(16).toString('hex') },
+      {
+        purpose: 'google-oauth',
+        nonce: randomBytes(16).toString('hex'),
+        ...(referralCode?.trim() ? { ref: referralCode.trim().toUpperCase() } : {}),
+      },
       { expiresIn: '10m' },
     );
 
@@ -76,11 +82,13 @@ export class AuthService {
   }
 
   async handleGoogleCallback(code: string, state: string) {
+    let refCode: string | undefined;
     try {
-      const payload = this.jwtService.verify<{ purpose?: string }>(state);
+      const payload = this.jwtService.verify<{ purpose?: string; ref?: string }>(state);
       if (payload.purpose !== 'google-oauth') {
         throw new UnauthorizedException('Invalid OAuth state');
       }
+      refCode = payload.ref;
     } catch {
       throw new UnauthorizedException('Invalid or expired OAuth state');
     }
@@ -121,37 +129,66 @@ export class AuthService {
       throw new UnauthorizedException('Google account email is missing or not verified');
     }
 
-    return this.loginWithGoogle({ email: profile.email, name: profile.name });
+    return this.loginWithGoogle({
+      email: profile.email,
+      name: profile.name,
+      referralCode: refCode,
+    });
   }
 
-  async loginWithGoogle(data: { email: string; name?: string }) {
+  async loginWithGoogle(data: { email: string; name?: string; referralCode?: string }) {
     const email = data.email.toLowerCase();
     let user = await this.prisma.user.findUnique({ where: { email } });
 
     if (!user) {
+      const referrer = data.referralCode?.trim()
+        ? await this.referralsService.resolveReferrerByCode(data.referralCode).catch(() => null)
+        : null;
+      const ownReferralCode = await this.referralsService.generateUniqueReferralCode();
       const placeholderHash = await bcrypt.hash(randomBytes(32).toString('hex'), 10);
       user = await this.prisma.user.create({
         data: {
           name: data.name?.trim() || email.split('@')[0],
           email,
           passwordHash: placeholderHash,
+          referralCode: ownReferralCode,
         },
       });
+      if (referrer) {
+        await this.referralsService.recordReferral(user.id, referrer.id);
+      }
     }
 
     const token = this.signToken(user.id, user.email, user.name);
     return {
       accessToken: token,
-      user: { id: user.id, name: user.name, email: user.email, phone: user.phone },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        referralCode: user.referralCode,
+      },
     };
   }
 
-  async register(data: { name: string; email: string; phone?: string; password: string }) {
+  async register(data: {
+    name: string;
+    email: string;
+    phone?: string;
+    password: string;
+    referralCode?: string;
+  }) {
     const existing = await this.prisma.user.findUnique({ where: { email: data.email.toLowerCase() } });
     if (existing) {
       throw new ConflictException('Email is already registered');
     }
 
+    const referrer = data.referralCode?.trim()
+      ? await this.referralsService.resolveReferrerByCode(data.referralCode)
+      : null;
+
+    const ownReferralCode = await this.referralsService.generateUniqueReferralCode();
     const passwordHash = await bcrypt.hash(data.password, 10);
     const user = await this.prisma.user.create({
       data: {
@@ -159,13 +196,24 @@ export class AuthService {
         email: data.email.toLowerCase(),
         phone: data.phone,
         passwordHash,
+        referralCode: ownReferralCode,
       },
     });
+
+    if (referrer) {
+      await this.referralsService.recordReferral(user.id, referrer.id);
+    }
 
     const token = this.signToken(user.id, user.email, user.name);
     return {
       accessToken: token,
-      user: { id: user.id, name: user.name, email: user.email, phone: user.phone },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        referralCode: user.referralCode,
+      },
     };
   }
 

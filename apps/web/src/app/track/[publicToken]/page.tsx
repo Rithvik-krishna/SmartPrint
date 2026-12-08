@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
+import Script from 'next/script';
 import { io } from 'socket.io-client';
 import QRCode from 'qrcode';
 import { buildUpiDeepLink } from '@smartprint/shared';
@@ -19,6 +20,7 @@ import {
   IndianRupee,
 } from 'lucide-react';
 import { API_URL, apiFetch } from '@/lib/api';
+import { startOrderCheckout } from '@/lib/razorpay';
 
 interface TrackedOrder {
   id: string;
@@ -100,6 +102,9 @@ export default function TrackOrderPage() {
   const [error, setError] = useState<string | null>(null);
   const [notifyEnabled, setNotifyEnabled] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [paySuccess, setPaySuccess] = useState<string | null>(null);
   const prevStatusRef = useRef<string | null>(null);
 
   const fetchOrder = useCallback(async () => {
@@ -351,6 +356,66 @@ export default function TrackOrderPage() {
               </p>
             </div>
           </div>
+
+          <Script
+            src="https://checkout.razorpay.com/v1/checkout.js"
+            strategy="afterInteractive"
+          />
+
+          {order.paymentStatus !== 'PAID' &&
+            order.remainingBalancePaise >= 100 &&
+            order.orderStatus !== 'CANCELLED' && (
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  disabled={paying}
+                  onClick={async () => {
+                    setPayError(null);
+                    setPaySuccess(null);
+                    setPaying(true);
+                    try {
+                      const res = await startOrderCheckout({
+                        amount: order.remainingBalancePaise,
+                        currency: 'INR',
+                        receipt: order.orderCode,
+                        publicToken: order.publicToken,
+                        shopName: order.shop.name,
+                      });
+                      setPaySuccess(
+                        `Payment verified (${res.razorpay_payment_id}).`,
+                      );
+                      await fetchOrder();
+                    } catch (err) {
+                      setPayError(
+                        err instanceof Error
+                          ? err.message
+                          : 'Payment failed. Please try again.',
+                      );
+                    } finally {
+                      setPaying(false);
+                    }
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <IndianRupee className="h-4 w-4" />
+                  {paying
+                    ? 'Opening Razorpay...'
+                    : `Pay ₹${(order.remainingBalancePaise / 100).toFixed(2)} Online`}
+                </button>
+
+                {payError && (
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {payError}
+                  </div>
+                )}
+              </div>
+            )}
+
+          {paySuccess && (
+            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+              {paySuccess}
+            </div>
+          )}
 
           {order.orderStatus === 'ON_HOLD' && (
             <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 p-3.5 text-sm text-orange-900">
