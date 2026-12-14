@@ -57,11 +57,11 @@ export default function TodaySummaryPage() {
     }
 
     const summaryPrefetch = activeId
-      ? apiFetch<SummaryData>(`/orders/shop/${activeId}/summary`).catch(() => null)
+      ? apiFetch<SummaryData>(`/orders/shop/${activeId}/summary`, { freshWithinMs: 5_000 }).catch(() => null)
       : Promise.resolve(null);
 
     Promise.all([
-      apiFetch<{ id: string; name: string }[]>('/shops/my'),
+      apiFetch<{ id: string; name: string }[]>('/shops/my', { freshWithinMs: 10_000 }),
       summaryPrefetch,
     ]).then(async ([shops, prefetchedSummary]) => {
       if (shops.length === 0) {

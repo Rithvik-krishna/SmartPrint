@@ -3,8 +3,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { jsPDF } from 'jspdf';
-import QRCode from 'qrcode';
 import { ArrowLeft, Copy, Check, Download, FileText, Share2 } from 'lucide-react';
 import { apiFetch, getAuthToken, getCached, setCached } from '@/lib/api';
 
@@ -34,6 +32,7 @@ export default function ShopQrPage() {
     });
 
   const buildBrandedQrDataUrl = async (url: string): Promise<string> => {
+    const QRCode = (await import('qrcode')).default;
     const qr = QRCode.create(url, { errorCorrectionLevel: 'H' });
     const count = qr.modules.size;
     const size = 768;
@@ -186,7 +185,7 @@ export default function ShopQrPage() {
       }
     }
 
-    apiFetch<Shop[]>('/shops/my')
+    apiFetch<Shop[]>('/shops/my', { freshWithinMs: 10_000 })
       .then(async (shops) => {
         if (shops.length === 0) {
           router.push('/dashboard');
@@ -280,6 +279,7 @@ export default function ShopQrPage() {
 
   const downloadPdfPoster = async (format: 'a4' | 'a5') => {
     if (!shop || !qrData) return;
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',

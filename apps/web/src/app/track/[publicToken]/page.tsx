@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { io } from 'socket.io-client';
-import QRCode from 'qrcode';
 import { buildUpiDeepLink } from '@smartprint/shared';
 import {
   CheckCircle2,
@@ -120,25 +118,37 @@ export default function TrackOrderPage() {
 
     fetchOrder();
 
-    const socket = io(API_URL, { transports: ['websocket', 'polling'] });
-    socket.emit('join-order', { publicToken });
-    socket.on('order:updated', () => {
-      fetchOrder();
+    let cancelled = false;
+    let socket: ReturnType<typeof import('socket.io-client').io> | null = null;
+    import('socket.io-client').then(({ io }) => {
+      if (cancelled) return;
+      socket = io(API_URL, { transports: ['websocket', 'polling'] });
+      socket.emit('join-order', { publicToken });
+      socket.on('order:updated', () => {
+        fetchOrder();
+      });
     });
 
     // Polling fallback every 10s
     const poll = setInterval(fetchOrder, 10_000);
 
     return () => {
+      cancelled = true;
       clearInterval(poll);
-      socket.disconnect();
+      socket?.disconnect();
     };
   }, [publicToken, fetchOrder]);
 
   useEffect(() => {
     if (!order) return;
-    QRCode.toDataURL(order.orderCode, { width: 220, margin: 1 })
-      .then(setCollectionQr)
+    let cancelled = false;
+    import('qrcode')
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(order.orderCode, { width: 220, margin: 1 }),
+      )
+      .then((url) => {
+        if (!cancelled) setCollectionQr(url);
+      })
       .catch(() => {});
 
     // C8: Ready state vibration, tab flash, & optional notification
@@ -163,6 +173,10 @@ export default function TrackOrderPage() {
     } else {
       document.title = `Ticket #${order.ticketNumber} • SmartPrint`;
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [order, notifyEnabled]);
 
   const handleEnableNotify = async () => {

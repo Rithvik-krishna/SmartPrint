@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { io } from 'socket.io-client';
-import QRCode from 'qrcode';
 import {
   Printer,
   QrCode,
@@ -386,8 +384,8 @@ export default function DashboardPage() {
       : Promise.resolve(null);
 
     Promise.all([
-      apiFetch<{ id: string }>('/auth/me'),
-      apiFetch<Shop[]>('/shops/my'),
+      apiFetch<{ id: string }>('/auth/me', { freshWithinMs: 15_000 }),
+      apiFetch<Shop[]>('/shops/my', { freshWithinMs: 10_000 }),
       queuePrefetch,
     ])
       .then(([me, myShops]) => {
@@ -412,66 +410,6 @@ export default function DashboardPage() {
   }, [router]);
 
   const activeShopId = activeShop?.id;
-  useEffect(() => {
-    if (!activeShopId) return;
-    const timer = setTimeout(() => {
-      prefetchApi(`/orders/shop/${activeShopId}/summary`);
-      prefetchApi(`/shops/${activeShopId}/staff`);
-      prefetchApi('/referrals/me');
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [activeShopId]);
-
-  useEffect(() => {
-    if (!activeShopId) return;
-    const socket = io(API_URL, {
-      transports: ['websocket', 'polling'],
-      auth: { token: getAuthToken() },
-    });
-
-    socket.on('connect', () => {
-      setSocketConnected(true);
-      socket.emit('join-shop', { shopId: activeShopId });
-    });
-    socket.on('disconnect', () => setSocketConnected(false));
-
-    socket.on('order:created', (newOrder: OrderItem) => {
-      if (soundEnabledRef.current) playBeep();
-      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        new Notification(`New Print Order #${newOrder?.ticketNumber || ''}`, {
-          body: newOrder?.customerReference || 'Customer submitted documents',
-        });
-      }
-      if (newOrder?.id) {
-        setHighlightedIds((prev) => new Set(prev).add(newOrder.id));
-        setTimeout(() => {
-          setHighlightedIds((prev) => {
-            const next = new Set(prev);
-            next.delete(newOrder.id);
-            return next;
-          });
-        }, 5000);
-      }
-      loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current);
-    });
-
-    socket.on('order:updated', () =>
-      loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current),
-    );
-
-    // Polling fallback if socket drops
-    const poll = setInterval(() => {
-      if (!socket.connected) {
-        loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current);
-      }
-    }, 10_000);
-
-    return () => {
-      clearInterval(poll);
-      socket.disconnect();
-    };
-  }, [activeShopId]);
-
   // Background prefetch sub-pages and common tabs so navigation feels instant
   useEffect(() => {
     if (!activeShopId) return;
@@ -479,11 +417,71 @@ export default function DashboardPage() {
     router.prefetch('/dashboard/pricing');
     router.prefetch('/dashboard/qr');
     router.prefetch('/dashboard/settings');
-    prefetchApi(`/orders/shop/${activeShopId}/summary`);
-    prefetchApi(`/orders/shop/${activeShopId}?view=ready&page=1`);
-    prefetchApi(`/shops/${activeShopId}/staff`);
-    prefetchApi('/referrals/me');
+    const timer = setTimeout(() => {
+      prefetchApi(`/orders/shop/${activeShopId}/summary`);
+      prefetchApi(`/orders/shop/${activeShopId}?view=ready&page=1&pageSize=20`);
+      prefetchApi(`/shops/${activeShopId}/staff`);
+      prefetchApi('/referrals/me');
+    }, 150);
+    return () => clearTimeout(timer);
   }, [activeShopId, router]);
+
+  useEffect(() => {
+    if (!activeShopId) return;
+    let cancelled = false;
+    let socket: ReturnType<typeof import('socket.io-client').io> | null = null;
+
+    import('socket.io-client').then(({ io }) => {
+      if (cancelled) return;
+      socket = io(API_URL, {
+        transports: ['websocket', 'polling'],
+        auth: { token: getAuthToken() },
+      });
+
+      socket.on('connect', () => {
+        setSocketConnected(true);
+        socket?.emit('join-shop', { shopId: activeShopId });
+      });
+      socket.on('disconnect', () => setSocketConnected(false));
+
+      socket.on('order:created', (newOrder: OrderItem) => {
+        if (soundEnabledRef.current) playBeep();
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          new Notification(`New Print Order #${newOrder?.ticketNumber || ''}`, {
+            body: newOrder?.customerReference || 'Customer submitted documents',
+          });
+        }
+        if (newOrder?.id) {
+          setHighlightedIds((prev) => new Set(prev).add(newOrder.id));
+          setTimeout(() => {
+            setHighlightedIds((prev) => {
+              const next = new Set(prev);
+              next.delete(newOrder.id);
+              return next;
+            });
+          }, 5000);
+        }
+        loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current);
+      });
+
+      socket.on('order:updated', () =>
+        loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current),
+      );
+    });
+
+    // Polling fallback if socket drops
+    const poll = setInterval(() => {
+      if (!socket?.connected) {
+        loadQueueRef.current(activeShopId, queueViewRef.current, pageRef.current);
+      }
+    }, 10_000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+      socket?.disconnect();
+    };
+  }, [activeShopId]);
 
   const showUndoToast = (order: OrderItem, newStatus: string) => {
     if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
@@ -518,7 +516,7 @@ export default function DashboardPage() {
       const cachedQueue = getCached<{
         orders: OrderItem[];
         pagination: PaginationInfo;
-      }>(`/orders/shop/${activeShop.id}?view=${nextView}&page=1`);
+      }>(`/orders/shop/${activeShop.id}?view=${nextView}&page=1&pageSize=20`);
       if (cachedQueue) {
         setOrders(cachedQueue.orders);
         setPagination(cachedQueue.pagination);
@@ -830,6 +828,7 @@ export default function DashboardPage() {
       amountPaise,
       ticketNumber: collectOrder.ticketNumber,
     });
+    const QRCode = (await import('qrcode')).default;
     const qr = await QRCode.toDataURL(link, { width: 220, margin: 1 });
     setUpiQrDataUrl(qr);
   };

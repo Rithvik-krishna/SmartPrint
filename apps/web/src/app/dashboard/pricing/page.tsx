@@ -69,7 +69,7 @@ export default function PricingSettingsPage() {
       applyShops(cachedShops);
     }
 
-    apiFetch<Shop[]>('/shops/my').then(applyShops);
+    apiFetch<Shop[]>('/shops/my', { freshWithinMs: 10_000 }).then(applyShops);
   }, [router]);
 
   const handleSave = async (e: React.FormEvent) => {

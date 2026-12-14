@@ -173,6 +173,7 @@ model Shop {
   orders               Order[]
   activityLogs         ActivityLog[]
 
+  @@index([ownerId])
   @@map("shops")
 }
 
@@ -188,6 +189,7 @@ model ShopStaff {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([shopId, userId])
+  @@index([userId])
   @@map("shop_staff")
 }
 
@@ -273,6 +275,8 @@ model Order {
 
   @@unique([shopId, idempotencyKey])
   @@index([shopId, orderStatus, queuePosition])
+  @@index([shopId, createdAt])
+  @@index([shopId, paymentStatus])
   @@map("orders")
 }
 
@@ -303,6 +307,7 @@ model Document {
   printJobs PrintJob[]
 
   @@index([shopId, orderId])
+  @@index([orderId, sortOrder])
   @@map("documents")
 }
 
@@ -360,6 +365,8 @@ model Payment {
   order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   recordedBy User  @relation("RecordedPayments", fields: [recordedById], references: [id])
 
+  @@index([orderId, recordedAt])
+  @@index([recordedAt])
   @@map("payments")
 }
 

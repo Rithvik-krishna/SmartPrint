@@ -135,20 +135,15 @@ export class ShopsService {
       throw new NotFoundException('Shop not found or inactive');
     }
 
-    const activeDocs = await this.prisma.document.findMany({
-      where: {
-        shopId: shop.id,
-        order: {
-          orderStatus: { in: ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING'] },
-        },
-      },
-      select: { pageCount: true, copies: true },
-    });
+    const [agg] = await this.prisma.$queryRaw<{ pages_ahead: number }[]>`
+      SELECT COALESCE(SUM(d."page_count" * GREATEST(1, d."copies")), 0)::int AS pages_ahead
+      FROM "documents" d
+      INNER JOIN "orders" o ON o."id" = d."order_id"
+      WHERE d."shop_id" = ${shop.id}
+        AND o."order_status"::text IN ('SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING')
+    `;
 
-    const pagesAhead = activeDocs.reduce(
-      (sum, d) => sum + d.pageCount * Math.max(1, d.copies),
-      0,
-    );
+    const pagesAhead = Number(agg?.pages_ahead) || 0;
     const estimatedWaitMinutes = estimateWaitMinutes(pagesAhead, shop.secondsPerPage);
 
     const subscriptionActive =

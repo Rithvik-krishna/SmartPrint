@@ -33,6 +33,8 @@ export const metadata: Metadata = {
   },
 };
 
+const API_ORIGIN = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -40,6 +42,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}>
+      <head>
+        <link rel="preconnect" href={API_ORIGIN} />
+        <link rel="dns-prefetch" href={API_ORIGIN} />
+      </head>
       <body className="min-h-screen bg-[#F3ECE0] text-[#171412] antialiased">
         {children}
       </body>

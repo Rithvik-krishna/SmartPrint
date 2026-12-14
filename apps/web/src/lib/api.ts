@@ -7,6 +7,7 @@ export function getAuthToken(): string | null {
 }
 
 const memoryCache = new Map<string, unknown>();
+const cacheTimestamps = new Map<string, number>();
 const inflightGets = new Map<string, Promise<unknown>>();
 const CACHE_PREFIX = 'smartprint_cache:';
 
@@ -28,6 +29,7 @@ export function getCached<T>(key: string): T | null {
 
 export function setCached<T>(key: string, data: T): void {
   memoryCache.set(key, data);
+  cacheTimestamps.set(key, Date.now());
   if (typeof window === 'undefined') return;
   try {
     sessionStorage.setItem(`${CACHE_PREFIX}${key}`, JSON.stringify(data));
@@ -50,6 +52,7 @@ export function invalidateCache(prefix?: string): void {
   for (const key of Array.from(memoryCache.keys())) {
     if (!prefix || key.startsWith(prefix)) {
       memoryCache.delete(key);
+      cacheTimestamps.delete(key);
     }
   }
   if (typeof window === 'undefined') return;
@@ -80,18 +83,27 @@ export function setAuthToken(token: string | null) {
 
 export async function apiFetch<T>(
   path: string,
-  options: RequestInit = {},
+  options: RequestInit & { freshWithinMs?: number } = {},
 ): Promise<T> {
-  const method = (options.method || 'GET').toUpperCase();
-  if (method === 'GET' && !options.signal && inflightGets.has(path)) {
-    return inflightGets.get(path) as Promise<T>;
+  const { freshWithinMs, ...fetchOptions } = options;
+  const method = (fetchOptions.method || 'GET').toUpperCase();
+  if (method === 'GET' && !fetchOptions.signal) {
+    if (freshWithinMs && memoryCache.has(path)) {
+      const ts = cacheTimestamps.get(path) ?? 0;
+      if (Date.now() - ts < freshWithinMs) {
+        return memoryCache.get(path) as T;
+      }
+    }
+    if (inflightGets.has(path)) {
+      return inflightGets.get(path) as Promise<T>;
+    }
   }
 
   const run = async (): Promise<T> => {
     const token = getAuthToken();
-    const headers = new Headers(options.headers);
+    const headers = new Headers(fetchOptions.headers);
 
-    if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
+    if (!headers.has('Content-Type') && !(fetchOptions.body instanceof FormData)) {
       headers.set('Content-Type', 'application/json');
     }
 
@@ -100,7 +112,7 @@ export async function apiFetch<T>(
     }
 
     const res = await fetch(`${API_URL}${path}`, {
-      ...options,
+      ...fetchOptions,
       credentials: 'include',
       headers,
     });
@@ -120,7 +132,7 @@ export async function apiFetch<T>(
     return data;
   };
 
-  if (method === 'GET' && !options.signal) {
+  if (method === 'GET' && !fetchOptions.signal) {
     const promise = run().finally(() => {
       inflightGets.delete(path);
     });
@@ -131,9 +143,13 @@ export async function apiFetch<T>(
   return run();
 }
 
-export function prefetchApi(path: string): void {
+export function prefetchApi(path: string, maxAgeMs = 15_000): void {
   if (typeof window === 'undefined' || !getAuthToken()) return;
-  if (memoryCache.has(path) || inflightGets.has(path)) return;
+  if (inflightGets.has(path)) return;
+  if (memoryCache.has(path)) {
+    const ts = cacheTimestamps.get(path) ?? 0;
+    if (Date.now() - ts < maxAgeMs) return;
+  }
   void apiFetch(path).catch(() => {
     // Best-effort background prefetch
   });

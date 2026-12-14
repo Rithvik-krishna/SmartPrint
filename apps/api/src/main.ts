@@ -1,5 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import compression from 'compression';
 import { Request, Response, NextFunction } from 'express';
 import { AppModule } from './app.module';
 import { getAllowedOrigins } from './common/cors';
@@ -19,6 +20,8 @@ async function bootstrap() {
   const expressApp = app.getHttpAdapter().getInstance();
   expressApp.set('trust proxy', 1);
   expressApp.disable('x-powered-by');
+
+  app.use(compression({ threshold: 1024 }));
 
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

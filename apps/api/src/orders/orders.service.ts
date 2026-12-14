@@ -52,7 +52,6 @@ const ORDER_INCLUDE_FOR_STAFF = {
       estimatedPrice: true,
       unitPricePaise: true,
       totalPricePaise: true,
-      pricingSnapshot: true,
     },
   },
   payments: {
@@ -429,21 +428,19 @@ export class OrdersService {
     let ordersAhead = 0;
     let estimatedWaitMinutes = 0;
     if (['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'ON_HOLD'].includes(order.orderStatus)) {
-      const aheadOrders = await this.prisma.order.findMany({
-        where: {
-          shopId: order.shopId,
-          orderStatus: { in: ['SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING'] },
-          queuePosition: { lt: order.queuePosition },
-        },
-        include: {
-          documents: { select: { pageCount: true, copies: true } },
-        },
-      });
-      ordersAhead = aheadOrders.length;
-      const pagesAhead = aheadOrders.reduce(
-        (s, o) => s + o.documents.reduce((ds, d) => ds + d.pageCount * Math.max(1, d.copies), 0),
-        0,
-      );
+      const [agg] = await this.prisma.$queryRaw<
+        { orders_ahead: number; pages_ahead: number }[]
+      >`
+        SELECT COUNT(DISTINCT o."id")::int AS orders_ahead,
+               COALESCE(SUM(d."page_count" * GREATEST(1, d."copies")), 0)::int AS pages_ahead
+        FROM "orders" o
+        LEFT JOIN "documents" d ON d."order_id" = o."id"
+        WHERE o."shop_id" = ${order.shopId}
+          AND o."order_status"::text IN ('SUBMITTED', 'WAITING_IN_QUEUE', 'PROCESSING', 'PRINTING')
+          AND o."queue_position" < ${order.queuePosition}
+      `;
+      ordersAhead = Number(agg?.orders_ahead) || 0;
+      const pagesAhead = Number(agg?.pages_ahead) || 0;
       estimatedWaitMinutes = estimateWaitMinutes(pagesAhead, order.shop.secondsPerPage);
     }
 

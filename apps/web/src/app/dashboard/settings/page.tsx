@@ -95,13 +95,13 @@ export default function ShopSettingsPage() {
     }
 
     const staffPrefetch = activeId
-      ? apiFetch<StaffMember[]>(`/shops/${activeId}/staff`).catch(() => null)
+      ? apiFetch<StaffMember[]>(`/shops/${activeId}/staff`, { freshWithinMs: 10_000 }).catch(() => null)
       : Promise.resolve(null);
 
     Promise.all([
-      apiFetch<Shop[]>('/shops/my'),
+      apiFetch<Shop[]>('/shops/my', { freshWithinMs: 10_000 }),
       staffPrefetch,
-      apiFetch<ReferralSummary>('/referrals/me').catch(() => null),
+      apiFetch<ReferralSummary>('/referrals/me', { freshWithinMs: 15_000 }).catch(() => null),
     ]).then(async ([shops, prefetchedStaff, referralSummary]) => {
       if (referralSummary) {
         setReferral(referralSummary);
