@@ -1,9 +1,11 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import compression from 'compression';
 import { Request, Response, NextFunction } from 'express';
 import { AppModule } from './app.module';
 import { getAllowedOrigins } from './common/cors';
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const compression = require('compression') as typeof import('compression');
 
 async function bootstrap() {
   const jwtSecret = process.env.JWT_SECRET;
